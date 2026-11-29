@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -150,17 +150,19 @@ function AnimatedTabButton({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function CustomAnimatedTabBar({ state, descriptors, navigation }: any) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { t } = useTranslation();
 
   // Always respect Android gesture/3-button bar & iOS home indicator so tabs are 100% visible
   const bottomPadding = Math.max(insets.bottom, 12);
+  const routes: Array<{ key: string; name: string }> = state?.routes ?? [];
 
   return (
     <View style={[styles.tabBarOuter, { paddingBottom: bottomPadding }]}>
       <View style={[styles.tabBarContainer, shadows.lg]}>
-        {state.routes.map((route: { key: string; name: string }, index: number) => {
-          const { options } = descriptors[route.key];
-          const isFocused = state.index === index;
+        {routes.map((route, index) => {
+          const options = descriptors?.[route.key]?.options ?? {};
+          const isFocused = state?.index === index;
           const meta = TAB_CONFIG[route.name];
           const label =
             typeof options.title === 'string'
@@ -170,18 +172,23 @@ function CustomAnimatedTabBar({ state, descriptors, navigation }: any) {
               : route.name;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = navigation?.emit?.({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name);
+            if (!isFocused && !event?.defaultPrevented) {
+              if (typeof navigation?.navigate === 'function') {
+                navigation.navigate(route.name);
+              } else {
+                const href = route.name === 'index' ? '/(tabs)' : `/(tabs)/${route.name}`;
+                router.navigate(href as never);
+              }
             }
           };
 
           const onLongPress = () => {
-            navigation.emit({
+            navigation?.emit?.({
               type: 'tabLongPress',
               target: route.key,
             });

@@ -20,5 +20,6 @@
   "salaryAmountPositive": "Salary amount must be greater than 0",
   "emailInvalid": "Please enter a valid email address",
   "passwordMin": "Password must be at least 6 characters",
+  "passwordMismatch": "Passwords do not match",
   "madrasaNameMin": "Madrasa name must be at least 2 characters"
 }

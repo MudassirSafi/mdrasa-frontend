@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { I18nextProvider } from 'react-i18next';
 import i18n, { initPersistedLanguage } from '../src/i18n';
 import { getDatabase } from '../src/database/connection';
@@ -8,7 +9,7 @@ import { AuthProvider, useAuth } from '../src/features/auth/auth.context';
 import { SyncProvider } from '../src/sync/sync.context';
 
 function AuthNavigationGate() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isOfflineMode, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -18,10 +19,12 @@ function AuthNavigationGate() {
 
     if (!isAuthenticated && !inLoginScreen) {
       router.replace('/login');
-    } else if (isAuthenticated && inLoginScreen) {
+    } else if (isAuthenticated && !isOfflineMode && inLoginScreen) {
+      // Only auto-redirect away from /login once signed into a real cloud account;
+      // offline-mode users are allowed to open /login to upgrade to cloud backup.
       router.replace('/(tabs)');
     }
-  }, [isAuthenticated, isLoading, segments, router]);
+  }, [isAuthenticated, isOfflineMode, isLoading, segments, router]);
 
   return (
     <>
@@ -58,12 +61,14 @@ export default function RootLayout() {
   }
 
   return (
-    <I18nextProvider i18n={i18n}>
-      <AuthProvider>
-        <SyncProvider>
-          <AuthNavigationGate />
-        </SyncProvider>
-      </AuthProvider>
-    </I18nextProvider>
+    <SafeAreaProvider>
+      <I18nextProvider i18n={i18n}>
+        <AuthProvider>
+          <SyncProvider>
+            <AuthNavigationGate />
+          </SyncProvider>
+        </AuthProvider>
+      </I18nextProvider>
+    </SafeAreaProvider>
   );
 }

@@ -164,10 +164,17 @@ export default function SettingsScreen() {
             style: 'destructive',
             onPress: async () => {
               await signOut(true);
+              router.replace('/login');
             },
           },
         ]
       );
+      return;
+    }
+
+    // Confirm sign-out cleanly even when 0 pending items
+    if (res.signedOut) {
+      router.replace('/login');
     }
   };
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,29 +8,54 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  TextInput,
 } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { colors, spacing, radius, typography, shadows } from '../src/theme';
 import { Button, Input } from '../src/components';
 import { useAuth } from '../src/features/auth/auth.context';
-import { changeLanguage, useRTL } from '../src/i18n';
+import {
+  signInSchema,
+  signUpSchema,
+  getPasswordStrength,
+  mapFirebaseAuthError,
+} from '../src/features/auth/auth.schema';
+import { changeLanguage, translateValidationMessage, useRTL } from '../src/i18n';
 import type { AppLanguage } from '../src/database/schema';
 
 export default function LoginScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
-  const { textAlign, urduTextStyle } = useRTL();
-  const { signIn, signUp, sendPasswordReset, continueOffline, isFirebaseAvailable } = useAuth();
+  const { textAlign, urduTextStyle, backIcon } = useRTL();
+  const {
+    isAuthenticated,
+    isOfflineMode,
+    signIn,
+    signUp,
+    sendPasswordReset,
+    continueOffline,
+    isFirebaseAvailable,
+  } = useAuth();
 
   const [mode, setMode] = useState<'SIGN_IN' | 'SIGN_UP'>('SIGN_IN');
   const [name, setName] = useState('');
   const [madrasaName, setMadrasaName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(null);
 
   const currentLang: AppLanguage = i18n.language === 'ur' ? 'ur' : 'en';
+
+  const passwordStrength = useMemo(() => getPasswordStrength(password), [password]);
 
   const handleSelectLanguage = async (lng: AppLanguage) => {
     if (lng === currentLang) return;
@@ -40,24 +65,44 @@ export default function LoginScreen() {
     }
   };
 
+  const clearFieldError = (field: string) => {
+    if (errors[field]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+    if (authErrorBanner) setAuthErrorBanner(null);
+  };
+
   const validate = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!email.trim() || !email.includes('@')) {
-      errs.email = t('validation.emailInvalid');
+    const schema = mode === 'SIGN_IN' ? signInSchema : signUpSchema;
+    const payload =
+      mode === 'SIGN_IN'
+        ? { email, password }
+        : { name, madrasaName, email, password, confirmPassword };
+
+    const result = schema.safeParse(payload);
+    if (!result.success) {
+      const errs: Record<string, string> = {};
+      for (const issue of result.error.issues) {
+        const key = String(issue.path[0] || '');
+        if (key && !errs[key]) {
+          errs[key] = translateValidationMessage(issue.message);
+        }
+      }
+      setErrors(errs);
+      return false;
     }
-    if (password.length < 6) {
-      errs.password = t('validation.passwordMin');
-    }
-    if (mode === 'SIGN_UP') {
-      if (name.trim().length < 2) errs.name = t('validation.nameMin');
-      if (madrasaName.trim().length < 2) errs.madrasaName = t('validation.madrasaNameMin');
-    }
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
+    setErrors({});
+    return true;
   };
 
   const handleSubmit = async () => {
+    setAuthErrorBanner(null);
     if (!validate()) return;
+
     setSubmitting(true);
     try {
       if (mode === 'SIGN_IN') {
@@ -71,21 +116,23 @@ export default function LoginScreen() {
           language: currentLang,
         });
       }
+      router.replace('/(tabs)');
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : mode === 'SIGN_IN'
-          ? t('auth.loginFailed')
-          : t('auth.signUpFailed');
-      Alert.alert(t('common.error'), msg);
+      const key = mapFirebaseAuthError(
+        err,
+        mode === 'SIGN_IN' ? 'auth.loginFailed' : 'auth.signUpFailed'
+      );
+      setAuthErrorBanner(t(key));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleForgotPassword = async () => {
-    if (!email.trim() || !email.includes('@')) {
+    setAuthErrorBanner(null);
+    const emailCheck = signInSchema.shape.email.safeParse(email);
+    if (!emailCheck.success) {
+      setErrors((prev) => ({ ...prev, email: t('validation.emailInvalid') }));
       Alert.alert(t('common.error'), t('auth.enterEmailFirst'));
       return;
     }
@@ -93,12 +140,33 @@ export default function LoginScreen() {
       await sendPasswordReset(email);
       Alert.alert(t('auth.resetSentTitle'), t('auth.resetSentDesc'));
     } catch (err) {
-      Alert.alert(
-        t('common.error'),
-        err instanceof Error ? err.message : t('auth.loginFailed')
-      );
+      const key = mapFirebaseAuthError(err, 'auth.loginFailed');
+      setAuthErrorBanner(t(key));
     }
   };
+
+  const handleContinueOffline = async () => {
+    if (isAuthenticated && isOfflineMode) {
+      router.replace('/(tabs)');
+      return;
+    }
+    await continueOffline();
+    router.replace('/(tabs)');
+  };
+
+  const strengthColor =
+    passwordStrength === 'strong'
+      ? colors.success
+      : passwordStrength === 'medium'
+      ? colors.warning
+      : colors.error;
+
+  const strengthLabel =
+    passwordStrength === 'strong'
+      ? t('auth.passwordStrengthStrong')
+      : passwordStrength === 'medium'
+      ? t('auth.passwordStrengthMedium')
+      : t('auth.passwordStrengthWeak');
 
   return (
     <KeyboardAvoidingView
@@ -107,11 +175,27 @@ export default function LoginScreen() {
     >
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(insets.top + 16, 32), paddingBottom: Math.max(insets.bottom + 24, 32) },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Language Toggle [ EN ] [ اردو ] */}
-        <View style={styles.langBar}>
+        {/* Top Bar: Back button (if opened from Offline Mode) + Language Toggle */}
+        <View style={styles.topRow}>
+          {isAuthenticated && isOfflineMode ? (
+            <TouchableOpacity
+              style={styles.backPill}
+              onPress={() => router.replace('/(tabs)')}
+              activeOpacity={0.75}
+            >
+              <Ionicons name={backIcon} size={18} color={colors.primary} />
+              <Text style={styles.backPillText}>{t('auth.backToApp')}</Text>
+            </TouchableOpacity>
+          ) : (
+            <View />
+          )}
+
           <View style={styles.langToggle}>
             <TouchableOpacity
               style={[styles.langBtn, currentLang === 'en' && styles.langBtnActive]}
@@ -136,8 +220,8 @@ export default function LoginScreen() {
 
         {/* Brand Header */}
         <View style={styles.brandBox}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="book" size={34} color={colors.textInverse} />
+          <View style={[styles.logoCircle, shadows.md]}>
+            <Ionicons name="book" size={32} color={colors.textInverse} />
           </View>
           <Text style={[styles.brandTitle, urduTextStyle]}>{t('auth.welcomeTitle')}</Text>
           <Text style={[styles.brandSubtitle, urduTextStyle]}>{t('auth.welcomeSubtitle')}</Text>
@@ -145,23 +229,71 @@ export default function LoginScreen() {
 
         {/* Auth Card */}
         <View style={[styles.card, shadows.md]}>
-          <Text style={[styles.cardTitle, { textAlign }, urduTextStyle]}>
-            {mode === 'SIGN_IN' ? t('auth.login') : t('auth.createAccount')}
-          </Text>
+          {/* Mode Switcher Tabs */}
+          {isFirebaseAvailable && (
+            <View style={styles.modeTabs}>
+              <TouchableOpacity
+                style={[styles.modeTab, mode === 'SIGN_IN' && styles.modeTabActive]}
+                onPress={() => {
+                  setMode('SIGN_IN');
+                  setErrors({});
+                  setAuthErrorBanner(null);
+                }}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[styles.modeTabText, mode === 'SIGN_IN' && styles.modeTabTextActive]}
+                >
+                  {t('auth.login')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeTab, mode === 'SIGN_UP' && styles.modeTabActive]}
+                onPress={() => {
+                  setMode('SIGN_UP');
+                  setErrors({});
+                  setAuthErrorBanner(null);
+                }}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[styles.modeTabText, mode === 'SIGN_UP' && styles.modeTabTextActive]}
+                >
+                  {t('auth.createAccount')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Friendly Inline Auth Error Banner */}
+          {authErrorBanner && (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={colors.error} />
+              <Text style={[styles.errorBannerText, { textAlign }, urduTextStyle]}>
+                {authErrorBanner}
+              </Text>
+            </View>
+          )}
 
           {mode === 'SIGN_UP' && (
             <>
               <Input
                 label={t('auth.fullName')}
                 value={name}
-                onChangeText={setName}
+                onChangeText={(val) => {
+                  setName(val);
+                  clearFieldError('name');
+                }}
                 placeholder={t('auth.fullNamePlaceholder')}
                 error={errors.name}
               />
               <Input
                 label={t('auth.madrasaName')}
                 value={madrasaName}
-                onChangeText={setMadrasaName}
+                onChangeText={(val) => {
+                  setMadrasaName(val);
+                  clearFieldError('madrasaName');
+                }}
                 placeholder={t('auth.madrasaNamePlaceholder')}
                 error={errors.madrasaName}
               />
@@ -171,7 +303,10 @@ export default function LoginScreen() {
           <Input
             label={t('auth.email')}
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(val) => {
+              setEmail(val);
+              clearFieldError('email');
+            }}
             placeholder={t('auth.emailPlaceholder')}
             keyboardType="email-address"
             autoCapitalize="none"
@@ -179,15 +314,125 @@ export default function LoginScreen() {
             error={errors.email}
           />
 
-          <Input
-            label={t('auth.password')}
-            value={password}
-            onChangeText={setPassword}
-            placeholder={t('auth.passwordPlaceholder')}
-            secureTextEntry
-            forceLTR
-            error={errors.password}
-          />
+          {/* Password Input with Show/Hide Eye Toggle */}
+          <View style={styles.fieldWrap}>
+            <Text style={[styles.fieldLabel, { textAlign }, urduTextStyle]}>
+              {t('auth.password')}
+            </Text>
+            <View
+              style={[
+                styles.passwordRow,
+                errors.password ? styles.passwordRowError : null,
+              ]}
+            >
+              <TextInput
+                style={styles.passwordInput}
+                value={password}
+                onChangeText={(val) => {
+                  setPassword(val);
+                  clearFieldError('password');
+                }}
+                placeholder={t('auth.passwordPlaceholder')}
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword((prev) => !prev)}
+                style={styles.eyeBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
+            {errors.password ? (
+              <Text style={[styles.fieldError, { textAlign }, urduTextStyle]}>
+                {errors.password}
+              </Text>
+            ) : null}
+
+            {/* Password Strength Meter during Sign Up */}
+            {mode === 'SIGN_UP' && password.length > 0 && (
+              <View style={styles.strengthWrap}>
+                <View style={styles.strengthBars}>
+                  <View style={[styles.strengthBar, { backgroundColor: strengthColor }]} />
+                  <View
+                    style={[
+                      styles.strengthBar,
+                      {
+                        backgroundColor:
+                          passwordStrength === 'medium' || passwordStrength === 'strong'
+                            ? strengthColor
+                            : colors.border,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.strengthBar,
+                      {
+                        backgroundColor:
+                          passwordStrength === 'strong' ? strengthColor : colors.border,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.strengthLabel, { color: strengthColor }]}>
+                  {strengthLabel}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Confirm Password during Sign Up */}
+          {mode === 'SIGN_UP' && (
+            <View style={styles.fieldWrap}>
+              <Text style={[styles.fieldLabel, { textAlign }, urduTextStyle]}>
+                {t('auth.confirmPassword')}
+              </Text>
+              <View
+                style={[
+                  styles.passwordRow,
+                  errors.confirmPassword ? styles.passwordRowError : null,
+                ]}
+              >
+                <TextInput
+                  style={styles.passwordInput}
+                  value={confirmPassword}
+                  onChangeText={(val) => {
+                    setConfirmPassword(val);
+                    clearFieldError('confirmPassword');
+                  }}
+                  placeholder={t('auth.confirmPasswordPlaceholder')}
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowConfirmPassword((prev) => !prev)}
+                  style={styles.eyeBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.textMuted}
+                  />
+                </TouchableOpacity>
+              </View>
+              {errors.confirmPassword ? (
+                <Text style={[styles.fieldError, { textAlign }, urduTextStyle]}>
+                  {errors.confirmPassword}
+                </Text>
+              ) : null}
+            </View>
+          )}
 
           {mode === 'SIGN_IN' && isFirebaseAvailable && (
             <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotWrap}>
@@ -205,29 +450,19 @@ export default function LoginScreen() {
             />
           )}
 
-          {isFirebaseAvailable && (
-            <TouchableOpacity
-              onPress={() => {
-                setErrors({});
-                setMode(mode === 'SIGN_IN' ? 'SIGN_UP' : 'SIGN_IN');
-              }}
-              style={styles.switchBtn}
-            >
-              <Text style={styles.switchText}>
-                {mode === 'SIGN_IN' ? t('auth.switchToSignUp') : t('auth.switchToSignIn')}
-              </Text>
-            </TouchableOpacity>
-          )}
-
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
           </View>
 
           <Button
-            title={t('auth.continueOffline')}
+            title={
+              isAuthenticated && isOfflineMode
+                ? t('auth.backToApp')
+                : t('auth.continueOffline')
+            }
             variant="outline"
             icon="cloud-offline-outline"
-            onPress={continueOffline}
+            onPress={handleContinueOffline}
           />
         </View>
       </ScrollView>
@@ -243,12 +478,28 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    padding: spacing.xl,
+    paddingHorizontal: spacing.xl,
     justifyContent: 'center',
   },
-  langBar: {
-    alignItems: 'flex-end',
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: spacing.xl,
+  },
+  backPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  backPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.primaryDark,
   },
   langToggle: {
     flexDirection: 'row',
@@ -276,12 +527,12 @@ const styles = StyleSheet.create({
   },
   brandBox: {
     alignItems: 'center',
-    marginBottom: spacing.xxl,
+    marginBottom: spacing.xl,
   },
   logoCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 66,
+    height: 66,
+    borderRadius: 33,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -306,11 +557,100 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  cardTitle: {
-    fontSize: typography.sizes.xl,
-    fontWeight: typography.weights.bold,
-    color: colors.text,
+  modeTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radius.md,
+    padding: 4,
     marginBottom: spacing.lg,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+  },
+  modeTabActive: {
+    backgroundColor: colors.primary,
+  },
+  modeTabText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    color: colors.textSecondary,
+  },
+  modeTabTextActive: {
+    color: colors.textInverse,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.errorLight,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: typography.sizes.xs,
+    color: colors.error,
+    fontWeight: typography.weights.medium,
+  },
+  fieldWrap: {
+    marginBottom: spacing.md,
+  },
+  fieldLabel: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.medium,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingStart: spacing.md,
+    paddingEnd: spacing.sm,
+  },
+  passwordRowError: {
+    borderColor: colors.error,
+  },
+  passwordInput: {
+    flex: 1,
+    fontSize: typography.sizes.md,
+    color: colors.text,
+    paddingVertical: spacing.sm,
+    writingDirection: 'ltr',
+    textAlign: 'left',
+  },
+  eyeBtn: {
+    padding: spacing.xs,
+  },
+  fieldError: {
+    fontSize: typography.sizes.xs,
+    color: colors.error,
+    marginTop: spacing.xs,
+  },
+  strengthWrap: {
+    marginTop: spacing.xs,
+  },
+  strengthBars: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 4,
+  },
+  strengthBar: {
+    flex: 1,
+    height: 4,
+    borderRadius: radius.full,
+  },
+  strengthLabel: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.medium,
   },
   forgotWrap: {
     alignSelf: 'flex-end',
@@ -323,16 +663,6 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: spacing.xs,
-  },
-  switchBtn: {
-    marginTop: spacing.md,
-    alignItems: 'center',
-    paddingVertical: spacing.xs,
-  },
-  switchText: {
-    fontSize: typography.sizes.sm,
-    color: colors.primary,
-    fontWeight: typography.weights.semibold,
   },
   dividerRow: {
     marginVertical: spacing.lg,

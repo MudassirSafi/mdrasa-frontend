@@ -1,0 +1,17 @@
+{
+  "title": "مالیاتی رپورٹس",
+  "monthlySummary": "ماہانہ خلاصہ",
+  "totalIncome": "کل آمدنی",
+  "totalExpenses": "کل اخراجات",
+  "netCashflow": "خالص ماہانہ فرق",
+  "surplus": "بچت",
+  "deficit": "خسارہ",
+  "incomeByCategory": "آمدنی بلحاظ زمرہ",
+  "expenseByCategory": "اخراجات بلحاظ زمرہ",
+  "percentage": "کل کا فیصد",
+  "noReportData": "اس مہینے کوئی مالی سرگرمی نہیں",
+  "noReportDataDesc": "مالیات میں درج کیے گئے اندراجات کی ماہانہ رپورٹ یہاں خودکار طور پر نظر آئے گی۔",
+  "noIncomeMonth": "اس مہینے کوئی آمدنی درج نہیں ہوئی۔",
+  "noExpenseMonth": "اس مہینے کوئی خرچ درج نہیں ہوا۔",
+  "export": "رپورٹ محفوظ کریں"
+}

@@ -1,0 +1,18 @@
+{
+  "title": "Madrasa Overview",
+  "availableBalance": "Available Balance",
+  "monthlyIncome": "This Month's Income",
+  "monthlyExpense": "This Month's Expense",
+  "totalStudents": "Active Students",
+  "totalTeachers": "Active Teachers",
+  "quickActions": "Quick Actions",
+  "addIncome": "Income",
+  "addExpense": "Expenses",
+  "students": "Students",
+  "teachers": "Teachers",
+  "sponsors": "Sponsors",
+  "reports": "Reports",
+  "recentActivity": "Recent Activity",
+  "viewAll": "View All",
+  "noRecentActivity": "No recent transactions yet"
+}

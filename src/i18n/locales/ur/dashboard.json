@@ -1,0 +1,18 @@
+{
+  "title": "مدرسہ کا جائزہ",
+  "availableBalance": "موجودہ بیلنس",
+  "monthlyIncome": "رواں ماہ کی آمدنی",
+  "monthlyExpense": "رواں ماہ کے اخراجات",
+  "totalStudents": "فعال طلبہ",
+  "totalTeachers": "فعال اساتذہ",
+  "quickActions": "فوری رسائی",
+  "addIncome": "آمدنی",
+  "addExpense": "اخراجات",
+  "students": "طلبہ",
+  "teachers": "اساتذہ",
+  "sponsors": "کفلاء",
+  "reports": "رپورٹس",
+  "recentActivity": "حالیہ سرگرمیاں",
+  "viewAll": "سب دیکھیں",
+  "noRecentActivity": "ابھی تک کوئی مالی اندراج نہیں ہوا"
+}

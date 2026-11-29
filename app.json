@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Madrasa Manager",
+    "slug": "madrasa-manager",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "madrasa",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0F5132",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.madrasa.management",
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "com.madrasa.management",
+      "versionCode": 1,
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0F5132",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-localization",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "1d4991b0-0a5e-4d67-b7bb-e459c72a1133"
+      }
+    }
+  }
+}

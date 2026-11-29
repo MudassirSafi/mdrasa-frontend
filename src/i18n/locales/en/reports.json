@@ -1,0 +1,17 @@
+{
+  "title": "Financial Reports",
+  "monthlySummary": "Monthly Summary",
+  "totalIncome": "Total Income",
+  "totalExpenses": "Total Expenses",
+  "netCashflow": "Net Monthly Cashflow",
+  "surplus": "Surplus",
+  "deficit": "Deficit",
+  "incomeByCategory": "Income by Category",
+  "expenseByCategory": "Expenses by Category",
+  "percentage": "% of Total",
+  "noReportData": "No financial activity for this month",
+  "noReportDataDesc": "Transactions recorded in Finance will automatically populate monthly analytics here.",
+  "noIncomeMonth": "No income recorded this month.",
+  "noExpenseMonth": "No expenses recorded this month.",
+  "export": "Export Report"
+}

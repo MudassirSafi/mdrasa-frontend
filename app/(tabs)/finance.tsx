@@ -15,7 +15,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, EmptyState } from '../../src/components';
+import { Card, Badge, Button, Input, EmptyState, FormModal } from '../../src/components';
 import { madrasaRepository, transactionRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -592,17 +592,11 @@ export default function FinanceScreen() {
       />
 
       {/* MODAL 1: Add Income */}
-      <Modal visible={activeModal === 'INCOME'} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>{t('finance.addIncome')}</Text>
-              <TouchableOpacity onPress={() => setActiveModal('NONE')}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={activeModal === 'INCOME'}
+        title={t('finance.addIncome')}
+        onClose={() => setActiveModal('NONE')}
+      >
               <Input
                 label={`${t('finance.amount')} (${currency})`}
                 value={incomeForm.amount ? String(incomeForm.amount) : ''}
@@ -701,23 +695,14 @@ export default function FinanceScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* MODAL 2: Add Expense */}
-      <Modal visible={activeModal === 'EXPENSE'} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>{t('finance.addExpense')}</Text>
-              <TouchableOpacity onPress={() => setActiveModal('NONE')}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={activeModal === 'EXPENSE'}
+        title={t('finance.addExpense')}
+        onClose={() => setActiveModal('NONE')}
+      >
               <Input
                 label={`${t('finance.amount')} (${currency})`}
                 value={expenseForm.amount ? String(expenseForm.amount) : ''}
@@ -818,23 +803,14 @@ export default function FinanceScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* MODAL 3: Pay Teacher Salary */}
-      <Modal visible={activeModal === 'SALARY'} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>{t('finance.paySalary')}</Text>
-              <TouchableOpacity onPress={() => setActiveModal('NONE')}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={activeModal === 'SALARY'}
+        title={t('finance.paySalary')}
+        onClose={() => setActiveModal('NONE')}
+      >
               <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
                 {t('finance.selectTeacher')}
               </Text>
@@ -944,10 +920,7 @@ export default function FinanceScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
     </View>
   );
 }

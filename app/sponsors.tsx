@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius } from '../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState } from '../src/components';
+import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../src/components';
 import { madrasaRepository, sponsorRepository, transactionRepository } from '../src/repositories';
 import { useAuth } from '../src/features/auth/auth.context';
 import { useSyncContext } from '../src/sync/sync.context';
@@ -463,19 +463,11 @@ export default function SponsorsScreen() {
       />
 
       {/* MODAL 1: Add / Edit Sponsor */}
-      <Modal visible={isSponsorModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>
-                {editingSponsor ? t('sponsors.editSponsor') : t('sponsors.addSponsor')}
-              </Text>
-              <TouchableOpacity onPress={() => setIsSponsorModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isSponsorModalVisible}
+        title={editingSponsor ? t('sponsors.editSponsor') : t('sponsors.addSponsor')}
+        onClose={() => setIsSponsorModalVisible(false)}
+      >
               <Input
                 label={t('sponsors.name')}
                 value={sponsorForm.name}
@@ -535,25 +527,14 @@ export default function SponsorsScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* MODAL 2: Record Payment */}
-      <Modal visible={isPaymentModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>
-                {t('sponsors.recordPayment')}: {selectedSponsorForPayment?.name}
-              </Text>
-              <TouchableOpacity onPress={() => setIsPaymentModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isPaymentModalVisible}
+        title={`${t('sponsors.recordPayment')}: ${selectedSponsorForPayment?.name || ''}`}
+        onClose={() => setIsPaymentModalVisible(false)}
+      >
               <Input
                 label={`${t('sponsors.paymentAmount')} (${currency})`}
                 value={String(paymentForm.amount || '')}
@@ -625,10 +606,7 @@ export default function SponsorsScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
     </View>
   );
 }

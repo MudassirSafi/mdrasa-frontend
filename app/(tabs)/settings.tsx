@@ -17,7 +17,7 @@ import { changeLanguage, useRTL } from '../../src/i18n';
 import { useSyncContext } from '../../src/sync/sync.context';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { madrasaRepository } from '../../src/repositories';
-import { Button, Input } from '../../src/components';
+import { Button, Input, FormModal } from '../../src/components';
 import type { AppLanguage, MadrasaModel } from '../../src/database/schema';
 
 function SettingsRow({
@@ -369,17 +369,11 @@ export default function SettingsScreen() {
       </View>
 
       {/* MODAL 1: Edit Madrasa Profile */}
-      <Modal visible={isMadrasaModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>{t('settings.madrasaInfo')}</Text>
-              <TouchableOpacity onPress={() => setIsMadrasaModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isMadrasaModalVisible}
+        title={t('settings.madrasaInfo')}
+        onClose={() => setIsMadrasaModalVisible(false)}
+      >
               <Input
                 label={t('settings.madrasaName')}
                 value={madrasaForm.name}
@@ -417,25 +411,15 @@ export default function SettingsScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
 
       {/* MODAL 2: Account Deletion */}
-      <Modal visible={isDeleteModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.error }, urduTextStyle]}>
-                {t('settings.accountDeletion')}
-              </Text>
-              <TouchableOpacity onPress={() => setIsDeleteModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isDeleteModalVisible}
+        title={t('settings.accountDeletion')}
+        titleColor={colors.error}
+        onClose={() => setIsDeleteModalVisible(false)}
+      >
               <View style={styles.warningBox}>
                 <Ionicons name="warning-outline" size={28} color={colors.error} />
                 <Text style={[styles.warningBoxText, { textAlign }, urduTextStyle]}>
@@ -484,10 +468,7 @@ export default function SettingsScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
     </ScrollView>
   );
 }

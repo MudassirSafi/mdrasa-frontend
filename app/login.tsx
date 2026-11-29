@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   TextInput,
 } from 'react-native';
@@ -52,6 +53,25 @@ export default function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s = Keyboard.addListener(showEv, (e) => setKeyboardHeight(e.endCoordinates?.height ?? 0));
+    const h = Keyboard.addListener(hideEv, () => setKeyboardHeight(0));
+    return () => {
+      s.remove();
+      h.remove();
+    };
+  }, []);
+
+  const scrollToBottomSoon = () => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  };
 
   const currentLang: AppLanguage = i18n.language === 'ur' ? 'ur' : 'en';
 
@@ -171,15 +191,25 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
       <ScrollView
+        ref={scrollRef}
         style={styles.container}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: Math.max(insets.top + 16, 32), paddingBottom: Math.max(insets.bottom + 24, 32) },
+          {
+            paddingTop: Math.max(insets.top + 16, 32),
+            paddingBottom:
+              keyboardHeight > 0
+                ? keyboardHeight + spacing.xxl
+                : Math.max(insets.bottom + 32, 40),
+          },
         ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        automaticallyAdjustKeyboardInsets
       >
         {/* Top Bar: Back button (if opened from Offline Mode) + Language Toggle */}
         <View style={styles.topRow}>
@@ -332,6 +362,7 @@ export default function LoginScreen() {
                   setPassword(val);
                   clearFieldError('password');
                 }}
+                onFocus={scrollToBottomSoon}
                 placeholder={t('auth.passwordPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry={!showPassword}
@@ -408,6 +439,7 @@ export default function LoginScreen() {
                     setConfirmPassword(val);
                     clearFieldError('confirmPassword');
                   }}
+                  onFocus={scrollToBottomSoon}
                   placeholder={t('auth.confirmPasswordPlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showConfirmPassword}

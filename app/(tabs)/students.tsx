@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState } from '../../src/components';
+import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
 import { studentRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -395,19 +395,11 @@ export default function StudentsScreen() {
       />
 
       {/* Add / Edit Student Modal */}
-      <Modal visible={isModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>
-                {editingStudent ? t('students.editStudent') : t('students.addStudent')}
-              </Text>
-              <TouchableOpacity onPress={() => setIsModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isModalVisible}
+        title={editingStudent ? t('students.editStudent') : t('students.addStudent')}
+        onClose={() => setIsModalVisible(false)}
+      >
               <Input
                 label={t('students.fullName')}
                 value={formData.fullName}
@@ -496,10 +488,7 @@ export default function StudentsScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
     </View>
   );
 }

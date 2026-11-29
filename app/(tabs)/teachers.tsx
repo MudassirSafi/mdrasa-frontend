@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState } from '../../src/components';
+import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
 import { madrasaRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -407,19 +407,11 @@ export default function TeachersScreen() {
       />
 
       {/* Add / Edit Teacher Modal */}
-      <Modal visible={isModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, urduTextStyle]}>
-                {editingTeacher ? t('teachers.editTeacher') : t('teachers.addTeacher')}
-              </Text>
-              <TouchableOpacity onPress={() => setIsModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.modalScroll}>
+      <FormModal
+        visible={isModalVisible}
+        title={editingTeacher ? t('teachers.editTeacher') : t('teachers.addTeacher')}
+        onClose={() => setIsModalVisible(false)}
+      >
               <Input
                 label={t('teachers.name')}
                 value={formData.name}
@@ -506,10 +498,7 @@ export default function TeachersScreen() {
                   style={styles.modalSaveBtn}
                 />
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </FormModal>
     </View>
   );
 }

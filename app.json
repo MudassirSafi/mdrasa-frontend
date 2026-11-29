@@ -39,7 +39,21 @@
       "expo-router",
       "expo-sqlite",
       "expo-localization",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": ["arm64-v8a"],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "enableBundleCompression": true,
+            "gifEnabled": false,
+            "webpEnabled": false
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {},

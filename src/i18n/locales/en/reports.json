@@ -13,5 +13,12 @@
   "noReportDataDesc": "Transactions recorded in Finance will automatically populate monthly analytics here.",
   "noIncomeMonth": "No income recorded this month.",
   "noExpenseMonth": "No expenses recorded this month.",
-  "export": "Export Report"
+  "export": "Export Report",
+  "downloadPdfTitle": "Download PDF Reports",
+  "pdfMonthlyFinance": "Income & Expenses",
+  "pdfStudentsAll": "All Students",
+  "pdfAttendanceFees": "Attendance & Fees",
+  "pdfGenerating": "Generating PDF...",
+  "pdfError": "Could not generate PDF report. Please try again.",
+  "generatedOn": "Generated on"
 }

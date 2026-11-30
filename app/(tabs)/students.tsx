@@ -5,17 +5,15 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Modal,
-  ScrollView,
   Alert,
-  Linking,
   RefreshControl,
 } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
-import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
+import { colors, spacing, typography, radius, shadows } from '../../src/theme';
+import { Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
 import { studentRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -26,8 +24,9 @@ import { studentSchema, StudentFormData } from '../../src/features/students/stud
 const PROGRAM_PRESETS = ['Hifz', 'Nazra', 'Tajweed', 'Dars-e-Nizami', 'Primary'] as const;
 
 export default function StudentsScreen() {
+  const router = useRouter();
   const { t } = useTranslation();
-  const { textAlign, urduTextStyle } = useRTL();
+  const { textAlign, urduTextStyle, forwardChevron } = useRTL();
   const { madrasaId, user, role } = useAuth();
   const { refreshStats } = useSyncContext();
   const canEdit = role !== 'Viewer';
@@ -37,10 +36,12 @@ export default function StudentsScreen() {
   const [filteredStudents, setFilteredStudents] = useState<StudentModel[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'ARCHIVED'>('ALL');
+  const [programFilter, setProgramFilter] = useState<string>('ALL');
+  const [isProgramDropdownOpen, setIsProgramDropdownOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Add Student Modal
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [editingStudent, setEditingStudent] = useState<StudentModel | null>(null);
   const [formData, setFormData] = useState<StudentFormData>({
     fullName: '',
     guardianName: '',
@@ -67,9 +68,11 @@ export default function StudentsScreen() {
     }
   }, [statusFilter, activeMadrasaId]);
 
-  useEffect(() => {
-    loadStudents();
-  }, [loadStudents]);
+  useFocusEffect(
+    useCallback(() => {
+      loadStudents();
+    }, [loadStudents])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -78,58 +81,42 @@ export default function StudentsScreen() {
   };
 
   useEffect(() => {
-    if (!searchQuery.trim()) {
-      setFilteredStudents(students);
-    } else {
+    let list = students;
+    if (programFilter !== 'ALL') {
+      list = list.filter((s) => s.program === programFilter);
+    }
+    if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      setFilteredStudents(
-        students.filter(
-          (s) =>
-            s.fullName.toLowerCase().includes(q) ||
-            (s.guardianName && s.guardianName.toLowerCase().includes(q)) ||
-            (s.phone && s.phone.includes(q)) ||
-            (s.program && s.program.toLowerCase().includes(q))
-        )
+      list = list.filter(
+        (s) =>
+          s.fullName.toLowerCase().includes(q) ||
+          (s.guardianName && s.guardianName.toLowerCase().includes(q)) ||
+          (s.phone && s.phone.includes(q)) ||
+          (s.program && s.program.toLowerCase().includes(q))
       );
     }
-  }, [searchQuery, students]);
+    setFilteredStudents(list);
+  }, [searchQuery, programFilter, students]);
 
   const translateProgram = (prog?: string) => {
     if (!prog) return '';
+    if (prog === 'ALL') return t('students.allPrograms');
     const key = `students.programs.${prog}`;
     const res = t(key);
     return res === key ? prog : res;
   };
 
   const handleOpenAddModal = () => {
-    setEditingStudent(null);
     setFormData({
       fullName: '',
       guardianName: '',
       phone: '',
       dob: '',
-      program: 'Hifz',
+      program: programFilter !== 'ALL' ? programFilter : 'Hifz',
       admissionDate: new Date().toISOString().split('T')[0],
       status: 'ACTIVE',
       address: '',
       notes: '',
-    });
-    setErrors({});
-    setIsModalVisible(true);
-  };
-
-  const handleOpenEditModal = (student: StudentModel) => {
-    setEditingStudent(student);
-    setFormData({
-      fullName: student.fullName,
-      guardianName: student.guardianName || '',
-      phone: student.phone || '',
-      dob: student.dob || '',
-      program: student.program || 'Hifz',
-      admissionDate: student.admissionDate,
-      status: student.status,
-      address: student.address || '',
-      notes: student.notes || '',
     });
     setErrors({});
     setIsModalVisible(true);
@@ -151,43 +138,24 @@ export default function StudentsScreen() {
     setIsSubmitting(true);
     try {
       const now = new Date().toISOString();
-
-      if (editingStudent) {
-        const updated: StudentModel = {
-          ...editingStudent,
-          fullName: formData.fullName.trim(),
-          guardianName: formData.guardianName?.trim() || undefined,
-          phone: formData.phone?.trim() || undefined,
-          dob: formData.dob || undefined,
-          program: formData.program,
-          admissionDate: formData.admissionDate,
-          status: formData.status,
-          address: formData.address?.trim() || undefined,
-          notes: formData.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          updatedAt: now,
-        };
-        await studentRepository.updateStudent(updated);
-      } else {
-        const newStudent: StudentModel = {
-          id: Crypto.randomUUID(),
-          madrasaId: activeMadrasaId,
-          fullName: formData.fullName.trim(),
-          guardianName: formData.guardianName?.trim() || undefined,
-          phone: formData.phone?.trim() || undefined,
-          dob: formData.dob || undefined,
-          program: formData.program,
-          admissionDate: formData.admissionDate,
-          status: formData.status,
-          address: formData.address?.trim() || undefined,
-          notes: formData.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          syncStatus: 'PENDING',
-          createdAt: now,
-          updatedAt: now,
-        };
-        await studentRepository.createStudent(newStudent);
-      }
+      const newStudent: StudentModel = {
+        id: Crypto.randomUUID(),
+        madrasaId: activeMadrasaId,
+        fullName: formData.fullName.trim(),
+        guardianName: formData.guardianName?.trim() || undefined,
+        phone: formData.phone?.trim() || undefined,
+        dob: formData.dob || undefined,
+        program: formData.program,
+        admissionDate: formData.admissionDate,
+        status: formData.status,
+        address: formData.address?.trim() || undefined,
+        notes: formData.notes?.trim() || undefined,
+        updatedBy: user?.uid,
+        syncStatus: 'PENDING',
+        createdAt: now,
+        updatedAt: now,
+      };
+      await studentRepository.createStudent(newStudent);
 
       setIsModalVisible(false);
       await loadStudents();
@@ -200,58 +168,15 @@ export default function StudentsScreen() {
     }
   };
 
-  const handleToggleStatus = async (student: StudentModel) => {
-    const nextStatus = student.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
-    const alertTitle =
-      nextStatus === 'ARCHIVED' ? t('students.archiveConfirm') : t('students.restoreConfirm');
-
-    Alert.alert(alertTitle, student.fullName, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.save'),
-        onPress: async () => {
-          await studentRepository.updateStudent({
-            ...student,
-            status: nextStatus,
-            updatedBy: user?.uid,
-            updatedAt: new Date().toISOString(),
-          });
-          await loadStudents();
-          await refreshStats();
-        },
-      },
-    ]);
-  };
-
-  const handleDeleteStudent = async (student: StudentModel) => {
-    Alert.alert(t('students.deleteConfirm'), student.fullName, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          await studentRepository.softDelete(student.id, user?.uid);
-          await loadStudents();
-          await refreshStats();
-        },
-      },
-    ]);
-  };
-
-  const getInitials = (name: string) =>
-    name
-      .split(' ')
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('');
-
   return (
     <View style={styles.container}>
       {/* Top Action Bar */}
       <View style={styles.topBar}>
         <View style={styles.titleWrap}>
           <Text style={[styles.screenTitle, urduTextStyle]}>{t('students.title')}</Text>
-          <Text style={styles.studentCount}>({filteredStudents.length})</Text>
+          <View style={styles.countPill}>
+            <Text style={styles.countPillText}>{filteredStudents.length}</Text>
+          </View>
         </View>
         {canEdit && (
           <Button
@@ -272,32 +197,63 @@ export default function StudentsScreen() {
         />
       </View>
 
-      {/* Filter Chips */}
-      <View style={styles.filterChips}>
-        {(['ALL', 'ACTIVE', 'ARCHIVED'] as const).map((filter) => (
-          <TouchableOpacity
-            key={filter}
-            style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
-            onPress={() => setStatusFilter(filter)}
-            activeOpacity={0.8}
+      {/* Filter Row: Program Dropdown + Compact Status Chips */}
+      <View style={styles.filtersRow}>
+        <TouchableOpacity
+          style={[
+            styles.dropdownTrigger,
+            programFilter !== 'ALL' && styles.dropdownTriggerActive,
+          ]}
+          onPress={() => setIsProgramDropdownOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name="book-outline"
+            size={15}
+            color={programFilter !== 'ALL' ? colors.textInverse : colors.primary}
+          />
+          <Text
+            style={[
+              styles.dropdownText,
+              programFilter !== 'ALL' && styles.dropdownTextActive,
+            ]}
+            numberOfLines={1}
           >
-            <Text
-              style={[
-                styles.filterChipText,
-                statusFilter === filter && styles.filterChipTextActive,
-              ]}
+            {translateProgram(programFilter)}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={15}
+            color={programFilter !== 'ALL' ? colors.textInverse : colors.textSecondary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.statusChips}>
+          {(['ALL', 'ACTIVE', 'ARCHIVED'] as const).map((filter) => (
+            <TouchableOpacity
+              key={filter}
+              style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
+              onPress={() => setStatusFilter(filter)}
+              activeOpacity={0.8}
             >
-              {filter === 'ALL'
-                ? t('students.all')
-                : filter === 'ACTIVE'
-                ? t('students.active')
-                : t('students.archived')}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text
+                style={[
+                  styles.filterChipText,
+                  statusFilter === filter && styles.filterChipTextActive,
+                ]}
+              >
+                {filter === 'ALL'
+                  ? t('students.all')
+                  : filter === 'ACTIVE'
+                  ? t('students.active')
+                  : t('students.archived')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      {/* Student List */}
+      {/* Minimalistic Serial-Numbered Student List */}
       <FlatList
         data={filteredStudents}
         keyExtractor={(item) => item.id}
@@ -314,180 +270,171 @@ export default function StudentsScreen() {
             onAction={canEdit ? handleOpenAddModal : undefined}
           />
         }
-        renderItem={({ item }) => (
-          <Card style={styles.studentCard} elevation="sm">
-            <View style={styles.cardHeader}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{getInitials(item.fullName)}</Text>
-              </View>
-
-              <View style={styles.studentInfo}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.studentName, { textAlign }]} numberOfLines={1}>
-                    {item.fullName}
-                  </Text>
-                  <Badge
-                    label={item.status === 'ACTIVE' ? t('students.active') : t('students.archived')}
-                    variant={item.status === 'ACTIVE' ? 'success' : 'neutral'}
-                  />
-                </View>
-
-                {item.guardianName ? (
-                  <Text style={[styles.guardianText, { textAlign }]} numberOfLines={1}>
-                    {t('students.guardianName')}: {item.guardianName}
-                  </Text>
-                ) : null}
-
-                <View style={styles.metaRow}>
-                  {item.program ? (
-                    <View style={styles.programTag}>
-                      <Ionicons name="book-outline" size={12} color={colors.secondary} />
-                      <Text style={styles.programText}>{translateProgram(item.program)}</Text>
-                    </View>
-                  ) : null}
-                  <Text style={styles.dateText}>{item.admissionDate}</Text>
-                </View>
-              </View>
+        renderItem={({ item, index }) => (
+          <TouchableOpacity
+            style={[styles.studentRow, shadows.sm]}
+            activeOpacity={0.75}
+            onPress={() =>
+              router.push({
+                pathname: '/student-detail',
+                params: { id: item.id },
+              })
+            }
+          >
+            {/* Serial Number Circle */}
+            <View style={styles.serialBadge}>
+              <Text style={styles.serialText}>{index + 1}</Text>
             </View>
 
-            {/* Action Bar */}
-            <View style={styles.cardActions}>
-              {item.phone ? (
-                <TouchableOpacity
-                  style={styles.actionIconBtn}
-                  onPress={() => Linking.openURL(`tel:${item.phone}`)}
-                >
-                  <Ionicons name="call-outline" size={18} color={colors.primary} />
-                </TouchableOpacity>
+            {/* Student Name + Minimal Program Pill */}
+            <View style={styles.rowBody}>
+              <Text style={[styles.rowName, { textAlign }]} numberOfLines={1}>
+                {item.fullName}
+              </Text>
+              {item.program ? (
+                <Text style={[styles.rowProgram, { textAlign }]} numberOfLines={1}>
+                  {translateProgram(item.program)}
+                </Text>
               ) : null}
-
-              {canEdit && (
-                <>
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleOpenEditModal(item)}
-                  >
-                    <Ionicons name="create-outline" size={18} color={colors.secondary} />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleToggleStatus(item)}
-                  >
-                    <Ionicons
-                      name={item.status === 'ACTIVE' ? 'archive-outline' : 'refresh-outline'}
-                      size={18}
-                      color={colors.warning}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleDeleteStudent(item)}
-                  >
-                    <Ionicons name="trash-outline" size={18} color={colors.error} />
-                  </TouchableOpacity>
-                </>
-              )}
             </View>
-          </Card>
+
+            {/* Status Dot + Chevron */}
+            <View
+              style={[
+                styles.statusDot,
+                {
+                  backgroundColor:
+                    item.status === 'ACTIVE' ? colors.success : colors.textMuted,
+                },
+              ]}
+            />
+            <Ionicons name={forwardChevron} size={18} color={colors.textMuted} />
+          </TouchableOpacity>
         )}
       />
 
-      {/* Add / Edit Student Modal */}
+      {/* Program Dropdown Modal */}
+      <FormModal
+        visible={isProgramDropdownOpen}
+        title={t('students.program')}
+        onClose={() => setIsProgramDropdownOpen(false)}
+      >
+        {(['ALL', ...PROGRAM_PRESETS] as const).map((prog) => {
+          const selected = programFilter === prog;
+          return (
+            <TouchableOpacity
+              key={prog}
+              style={[styles.dropdownOption, selected && styles.dropdownOptionActive]}
+              onPress={() => {
+                setProgramFilter(prog);
+                setIsProgramDropdownOpen(false);
+              }}
+            >
+              <Text
+                style={[
+                  styles.dropdownOptionText,
+                  selected && styles.dropdownOptionTextActive,
+                ]}
+              >
+                {translateProgram(prog)}
+              </Text>
+              {selected && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
+            </TouchableOpacity>
+          );
+        })}
+      </FormModal>
+
+      {/* Add Student Modal */}
       <FormModal
         visible={isModalVisible}
-        title={editingStudent ? t('students.editStudent') : t('students.addStudent')}
+        title={t('students.addStudent')}
         onClose={() => setIsModalVisible(false)}
       >
-              <Input
-                label={t('students.fullName')}
-                value={formData.fullName}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, fullName: val }))}
-                error={errors.fullName}
-                placeholder={t('students.fullNamePlaceholder')}
-              />
+        <Input
+          label={t('students.fullName')}
+          value={formData.fullName}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, fullName: val }))}
+          error={errors.fullName}
+          placeholder={t('students.fullNamePlaceholder')}
+        />
 
-              <Input
-                label={t('students.guardianName')}
-                value={formData.guardianName}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, guardianName: val }))}
-                placeholder={t('students.guardianPlaceholder')}
-              />
+        <Input
+          label={t('students.guardianName')}
+          value={formData.guardianName}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, guardianName: val }))}
+          placeholder={t('students.guardianPlaceholder')}
+        />
 
-              <Input
-                label={t('students.phone')}
-                value={formData.phone}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, phone: val }))}
-                keyboardType="phone-pad"
-                placeholder={t('students.phonePlaceholder')}
-              />
+        <Input
+          label={t('students.phone')}
+          value={formData.phone}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, phone: val }))}
+          keyboardType="phone-pad"
+          placeholder={t('students.phonePlaceholder')}
+        />
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('students.program')}
+        <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
+          {t('students.program')}
+        </Text>
+        <View style={styles.presetChips}>
+          {PROGRAM_PRESETS.map((prog) => (
+            <TouchableOpacity
+              key={prog}
+              style={[styles.presetChip, formData.program === prog && styles.presetChipActive]}
+              onPress={() => setFormData((prev) => ({ ...prev, program: prog }))}
+            >
+              <Text
+                style={[
+                  styles.presetChipText,
+                  formData.program === prog && styles.presetChipTextActive,
+                ]}
+              >
+                {translateProgram(prog)}
               </Text>
-              <View style={styles.presetChips}>
-                {PROGRAM_PRESETS.map((prog) => (
-                  <TouchableOpacity
-                    key={prog}
-                    style={[
-                      styles.presetChip,
-                      formData.program === prog && styles.presetChipActive,
-                    ]}
-                    onPress={() => setFormData((prev) => ({ ...prev, program: prog }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        formData.program === prog && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {translateProgram(prog)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
 
-              <Input
-                label={t('students.admissionDate')}
-                value={formData.admissionDate}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, admissionDate: val }))}
-                placeholder={t('students.datePlaceholder')}
-                error={errors.admissionDate}
-                forceLTR
-              />
+        <Input
+          label={t('students.admissionDate')}
+          value={formData.admissionDate}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, admissionDate: val }))}
+          placeholder={t('students.datePlaceholder')}
+          error={errors.admissionDate}
+          forceLTR
+        />
 
-              <Input
-                label={t('students.address')}
-                value={formData.address}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, address: val }))}
-                placeholder={t('students.addressPlaceholder')}
-              />
+        <Input
+          label={t('students.address')}
+          value={formData.address}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, address: val }))}
+          placeholder={t('students.addressPlaceholder')}
+        />
 
-              <Input
-                label={t('students.notes')}
-                value={formData.notes}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, notes: val }))}
-                placeholder={t('students.notesPlaceholder')}
-                multiline
-                numberOfLines={3}
-                style={styles.multilineInput}
-              />
+        <Input
+          label={t('students.notes')}
+          value={formData.notes}
+          onChangeText={(val) => setFormData((prev) => ({ ...prev, notes: val }))}
+          placeholder={t('students.notesPlaceholder')}
+          multiline
+          numberOfLines={3}
+          style={styles.multilineInput}
+        />
 
-              <View style={styles.modalActions}>
-                <Button
-                  title={t('common.cancel')}
-                  variant="outline"
-                  onPress={() => setIsModalVisible(false)}
-                  style={styles.modalCancelBtn}
-                />
-                <Button
-                  title={t('common.save')}
-                  onPress={handleSaveStudent}
-                  loading={isSubmitting}
-                  style={styles.modalSaveBtn}
-                />
-              </View>
+        <View style={styles.modalActions}>
+          <Button
+            title={t('common.cancel')}
+            variant="outline"
+            onPress={() => setIsModalVisible(false)}
+            style={styles.modalCancelBtn}
+          />
+          <Button
+            title={t('common.save')}
+            onPress={handleSaveStudent}
+            loading={isSubmitting}
+            style={styles.modalSaveBtn}
+          />
+        </View>
       </FormModal>
     </View>
   );
@@ -508,17 +455,24 @@ const styles = StyleSheet.create({
   },
   titleWrap: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   screenTitle: {
     fontSize: typography.sizes.title,
     fontWeight: typography.weights.bold,
     color: colors.primary,
   },
-  studentCount: {
-    fontSize: typography.sizes.md,
-    color: colors.textMuted,
-    marginStart: spacing.xs,
+  countPill: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+  },
+  countPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
   },
   addBtn: {
     minHeight: 40,
@@ -526,17 +480,47 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     paddingHorizontal: spacing.lg,
-    marginVertical: spacing.sm,
+    marginVertical: spacing.xs,
   },
-  filterChips: {
+  filtersRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
+    marginVertical: spacing.sm,
     gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  dropdownTriggerActive: {
+    backgroundColor: colors.primary,
+  },
+  dropdownText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.primary,
+    maxWidth: 120,
+  },
+  dropdownTextActive: {
+    color: colors.textInverse,
+  },
+  statusChips: {
+    flexDirection: 'row',
+    gap: 6,
   },
   filterChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: radius.full,
     backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
@@ -547,7 +531,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   filterChipText: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
     color: colors.textSecondary,
     fontWeight: typography.weights.medium,
   },
@@ -556,111 +540,73 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xxxl,
   },
-  studentCard: {
-    marginBottom: spacing.md,
-  },
-  cardHeader: {
+  studentRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.md,
   },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  serialBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginEnd: spacing.md,
   },
-  avatarText: {
-    fontSize: typography.sizes.md,
+  serialText: {
+    fontSize: typography.sizes.sm,
     fontWeight: typography.weights.bold,
     color: colors.primaryDark,
   },
-  studentInfo: {
+  rowBody: {
     flex: 1,
   },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  studentName: {
+  rowName: {
     fontSize: typography.sizes.md,
-    fontWeight: typography.weights.bold,
+    fontWeight: typography.weights.semibold,
     color: colors.text,
-    flex: 1,
-    marginEnd: spacing.sm,
   },
-  guardianText: {
-    fontSize: typography.sizes.sm,
+  rowProgram: {
+    fontSize: typography.sizes.xs,
     color: colors.textSecondary,
     marginTop: 2,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-    gap: spacing.md,
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  programTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.secondaryLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-  },
-  programText: {
-    fontSize: typography.sizes.xs,
-    color: colors.secondary,
-    fontWeight: typography.weights.medium,
-  },
-  dateText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-    writingDirection: 'ltr',
-  },
-  cardActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  actionIconBtn: {
-    padding: spacing.xs,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContainer: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    maxHeight: '90%',
-  },
-  modalHeader: {
+  dropdownOption: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingVertical: 14,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    marginBottom: spacing.xs,
+    backgroundColor: colors.surfaceSubtle,
   },
-  modalTitle: {
-    fontSize: typography.sizes.lg,
-    fontWeight: typography.weights.bold,
+  dropdownOptionActive: {
+    backgroundColor: colors.primaryLight,
+  },
+  dropdownOptionText: {
+    fontSize: typography.sizes.md,
+    fontWeight: typography.weights.medium,
     color: colors.text,
   },
-  modalScroll: {
-    padding: spacing.lg,
+  dropdownOptionTextActive: {
+    color: colors.primaryDark,
+    fontWeight: typography.weights.bold,
   },
   inputLabel: {
     fontSize: typography.sizes.sm,

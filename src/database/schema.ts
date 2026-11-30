@@ -1,6 +1,7 @@
 export type SyncStatus = 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED';
 export type UserRole = 'Admin' | 'Staff' | 'Viewer';
 export type AppLanguage = 'en' | 'ur';
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LEAVE';
 
 export interface MadrasaModel {
   id: string;
@@ -89,6 +90,7 @@ export interface IncomeModel {
   amount: number;
   category: string;
   sponsorId?: string;
+  studentId?: string;
   receivedFrom?: string;
   date: string;
   paymentMethod?: string;
@@ -143,7 +145,20 @@ export type SyncEntityType =
   | 'income'
   | 'expenses'
   | 'madrasa'
-  | 'audit_events';
+  | 'audit_events'
+  | 'student_attendance';
+
+export interface StudentAttendanceModel {
+  id: string;
+  madrasaId: string;
+  studentId: string;
+  date: string; // YYYY-MM-DD
+  status: AttendanceStatus;
+  note?: string;
+  syncStatus: SyncStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface SyncQueueModel {
   queueId: string;

@@ -32,15 +32,16 @@ export class TransactionRepository {
     await db.withTransactionAsync(async () => {
       await db.runAsync(
         `INSERT INTO income (
-          id, madrasaId, amount, category, sponsorId, receivedFrom,
+          id, madrasaId, amount, category, sponsorId, studentId, receivedFrom,
           date, paymentMethod, note, createdBy, adjustmentOfId, isReversal,
           version, deletedAt, syncStatus, createdAt, updatedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, 'PENDING', ?, ?);`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, 'PENDING', ?, ?);`,
         income.id,
         income.madrasaId,
         income.amount,
         income.category,
         income.sponsorId || null,
+        income.studentId || null,
         income.receivedFrom || null,
         income.date,
         income.paymentMethod || 'CASH',
@@ -220,6 +221,47 @@ export class TransactionRepository {
       createdAt: now,
       updatedAt: now,
     });
+  }
+
+  async findIncomeById(id: string): Promise<IncomeModel | null> {
+    const db = await this.getDb();
+    const row = await db.getFirstAsync<IncomeModel>(
+      `SELECT * FROM income WHERE id = ? AND deletedAt IS NULL;`,
+      id
+    );
+    return row ?? null;
+  }
+
+  async findExpenseById(id: string): Promise<ExpenseModel | null> {
+    const db = await this.getDb();
+    const row = await db.getFirstAsync<ExpenseModel>(
+      `SELECT * FROM expenses WHERE id = ? AND deletedAt IS NULL;`,
+      id
+    );
+    return row ?? null;
+  }
+
+  async getStudentFeesByMonth(
+    madrasaId: string,
+    year: number,
+    month: number
+  ): Promise<Record<string, number>> {
+    const db = await this.getDb();
+    const monthPattern = `${year}-${String(month).padStart(2, '0')}%`;
+    const rows = await db.getAllAsync<{ studentId: string | null; receivedFrom: string | null; amount: number }>(
+      `SELECT studentId, receivedFrom, amount FROM income
+       WHERE madrasaId = ? AND category = 'Student Fees' AND deletedAt IS NULL AND date LIKE ?;`,
+      madrasaId,
+      monthPattern
+    );
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      const key = r.studentId || (r.receivedFrom ? `name:${r.receivedFrom.trim().toLowerCase()}` : '');
+      if (key) {
+        map[key] = (map[key] || 0) + (r.amount || 0);
+      }
+    }
+    return map;
   }
 
   async getRecentIncomes(madrasaId: string, limit = 20): Promise<IncomeModel[]> {

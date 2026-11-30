@@ -343,7 +343,12 @@ export default function DashboardScreen() {
                 {idx > 0 && <View style={styles.activityDivider} />}
                 <TouchableOpacity
                   style={styles.activityRow}
-                  onPress={() => router.push('/(tabs)/finance')}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/transaction-detail',
+                      params: { id: item.id, type: item.type },
+                    })
+                  }
                   activeOpacity={0.75}
                 >
                   <View

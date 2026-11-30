@@ -13,5 +13,12 @@
   "noReportDataDesc": "مالیات میں درج کیے گئے اندراجات کی ماہانہ رپورٹ یہاں خودکار طور پر نظر آئے گی۔",
   "noIncomeMonth": "اس مہینے کوئی آمدنی درج نہیں ہوئی۔",
   "noExpenseMonth": "اس مہینے کوئی خرچ درج نہیں ہوا۔",
-  "export": "رپورٹ محفوظ کریں"
+  "export": "رپورٹ محفوظ کریں",
+  "downloadPdfTitle": "PDF رپورٹس ڈاؤن لوڈ کریں",
+  "pdfMonthlyFinance": "آمدنی و اخراجات",
+  "pdfStudentsAll": "تمام طلبہ",
+  "pdfAttendanceFees": "حاضری و فیس",
+  "pdfGenerating": "PDF تیار ہو رہی ہے...",
+  "pdfError": "PDF رپورٹ تیار نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+  "generatedOn": "تیاری کی تاریخ"
 }

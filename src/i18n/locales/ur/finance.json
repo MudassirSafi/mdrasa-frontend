@@ -1,5 +1,12 @@
 {
   "title": "مالیات و کھاتہ",
+  "transactionDetail": "لین دین کی تفصیل",
+  "incomeReceipt": "رسیدِ آمدنی",
+  "expenseVoucher": "واؤچرِ اخراجات",
+  "downloadReceiptPdf": "رسید PDF ڈاؤن لوڈ کریں",
+  "recordedAt": "اندراج کا وقت",
+  "referenceId": "حوالہ نمبر",
+  "notFound": "مالی اندراج نہیں ملا",
   "income": "آمدنی",
   "expense": "اخراجات",
   "amount": "رقم",

@@ -1,5 +1,12 @@
 {
   "title": "Finance & Ledger",
+  "transactionDetail": "Transaction Details",
+  "incomeReceipt": "Income Receipt",
+  "expenseVoucher": "Expense Voucher",
+  "downloadReceiptPdf": "Download Receipt PDF",
+  "recordedAt": "Recorded On",
+  "referenceId": "Reference ID",
+  "notFound": "Transaction record not found",
   "income": "Income",
   "expense": "Expense",
   "amount": "Amount",

@@ -6,3 +6,4 @@ export * from './student.repository';
 export * from './teacher.repository';
 export * from './transaction.repository';
 export * from './sponsor.repository';
+export * from './attendance.repository';

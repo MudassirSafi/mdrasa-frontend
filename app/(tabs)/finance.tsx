@@ -522,7 +522,13 @@ export default function FinanceScreen() {
           const syncLabel = t(`sync.statusLabels.${item.syncStatus}` as const);
           return (
             <TouchableOpacity
-              activeOpacity={0.85}
+              activeOpacity={0.8}
+              onPress={() =>
+                router.push({
+                  pathname: '/transaction-detail',
+                  params: { id: item.id, type: item.type },
+                })
+              }
               onLongPress={() => handleReverseTransaction(item)}
             >
               <Card style={styles.ledgerCard} elevation="sm">

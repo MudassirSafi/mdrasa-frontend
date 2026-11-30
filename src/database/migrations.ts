@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_DB_VERSION = 2;
+export const CURRENT_DB_VERSION = 3;
 
 async function addColumnIfMissing(
   db: SQLiteDatabase,
@@ -284,6 +284,35 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.runAsync(
         'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
         2,
+        new Date().toISOString()
+      );
+    });
+  }
+
+  // Non-destructive Migration v3: Student Attendance + Student Fee Linkage
+  if (currentVersion < 3) {
+    await db.withTransactionAsync(async () => {
+      await addColumnIfMissing(db, 'income', 'studentId', 'TEXT');
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS student_attendance (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          studentId TEXT NOT NULL,
+          date TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('PRESENT', 'ABSENT', 'LEAVE')),
+          note TEXT,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_unique ON student_attendance(madrasaId, studentId, date);
+        CREATE INDEX IF NOT EXISTS idx_attendance_madrasa_date ON student_attendance(madrasaId, date);
+      `);
+
+      await db.runAsync(
+        'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
+        3,
         new Date().toISOString()
       );
     });

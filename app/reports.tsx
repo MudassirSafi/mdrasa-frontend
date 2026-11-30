@@ -6,16 +6,29 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { colors, spacing, typography, radius } from '../src/theme';
+import { colors, spacing, typography, radius, shadows } from '../src/theme';
 import { Card, Badge, EmptyState } from '../src/components';
-import { madrasaRepository, transactionRepository } from '../src/repositories';
+import {
+  attendanceRepository,
+  madrasaRepository,
+  studentRepository,
+  transactionRepository,
+} from '../src/repositories';
 import { useAuth } from '../src/features/auth/auth.context';
 import { formatCurrency, useRTL } from '../src/i18n';
-import type { IncomeModel, ExpenseModel } from '../src/database/schema';
+import {
+  exportMonthlyFinancePdf,
+  exportOverallStudentsPdf,
+  exportStudentAttendanceFeesPdf,
+} from '../src/services/pdfReports';
+import type { IncomeModel, ExpenseModel, MadrasaModel } from '../src/database/schema';
 
 interface CategoryBreakdown {
   category: string;
@@ -25,6 +38,7 @@ interface CategoryBreakdown {
 
 export default function ReportsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
   const { backIcon, prevChevron, nextChevron, textAlign, urduTextStyle } = useRTL();
   const { madrasaId } = useAuth();
@@ -33,27 +47,32 @@ export default function ReportsScreen() {
   const year = selectedDate.getFullYear();
   const month = selectedDate.getMonth() + 1;
 
-  const [currency, setCurrency] = useState('Rs');
+  const [madrasa, setMadrasa] = useState<MadrasaModel | null>(null);
   const [incomes, setIncomes] = useState<IncomeModel[]>([]);
   const [expenses, setExpenses] = useState<ExpenseModel[]>([]);
+  const [openingBalance, setOpeningBalance] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [exportingType, setExportingType] = useState<string | null>(null);
 
   const activeMadrasaId = madrasaId || 'default_madrasa';
+  const currency = madrasa?.currency || 'Rs';
 
   const loadReportData = useCallback(async () => {
     try {
-      const [madrasa, inc, exp] = await Promise.all([
+      const [m, inc, exp, totals] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
         transactionRepository.getRecentIncomes(activeMadrasaId, 500),
         transactionRepository.getRecentExpenses(activeMadrasaId, 500),
+        transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
       ]);
-      if (madrasa?.currency) setCurrency(madrasa.currency);
+      setMadrasa(m);
       setIncomes(inc);
       setExpenses(exp);
+      setOpeningBalance(totals.openingBalance);
     } catch (e) {
       console.error('Failed to load reports data:', e);
     }
-  }, [activeMadrasaId]);
+  }, [activeMadrasaId, year, month]);
 
   useEffect(() => {
     loadReportData();
@@ -144,12 +163,71 @@ export default function ReportsScreen() {
     return list.sort((a, b) => b.amount - a.amount);
   }, [currentMonthExpenses, totalExpense]);
 
+  const handleExportMonthlyFinance = async () => {
+    setExportingType('FINANCE');
+    try {
+      await exportMonthlyFinancePdf({
+        madrasa,
+        monthLabel,
+        openingBalance,
+        totalIncome,
+        totalExpense,
+        incomes: currentMonthIncomes,
+        expenses: currentMonthExpenses,
+      });
+    } catch (err) {
+      console.error('Finance PDF export failed:', err);
+      Alert.alert(t('common.error'), t('reports.pdfError'));
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportStudentsAll = async () => {
+    setExportingType('STUDENTS');
+    try {
+      const students = await studentRepository.getStudentsByMadrasa(activeMadrasaId);
+      await exportOverallStudentsPdf({ madrasa, students });
+    } catch (err) {
+      console.error('Students PDF export failed:', err);
+      Alert.alert(t('common.error'), t('reports.pdfError'));
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportAttendanceFees = async () => {
+    setExportingType('ATTENDANCE');
+    try {
+      const [students, attendanceMap, feesMap] = await Promise.all([
+        studentRepository.getStudentsByMadrasa(activeMadrasaId, 'ACTIVE'),
+        attendanceRepository.getMonthlySummary(activeMadrasaId, year, month),
+        transactionRepository.getStudentFeesByMonth(activeMadrasaId, year, month),
+      ]);
+      await exportStudentAttendanceFeesPdf({
+        madrasa,
+        monthLabel,
+        students,
+        attendanceMap,
+        feesMap,
+      });
+    } catch (err) {
+      console.error('Attendance & Fees PDF export failed:', err);
+      Alert.alert(t('common.error'), t('reports.pdfError'));
+    } finally {
+      setExportingType(null);
+    }
+  };
+
   const hasData = currentMonthIncomes.length > 0 || currentMonthExpenses.length > 0;
 
   return (
     <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
+      style={[styles.container, { paddingTop: insets.top }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom + 32, 40) },
+      ]}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
       }
@@ -172,6 +250,75 @@ export default function ReportsScreen() {
         <Text style={styles.monthLabelText}>{monthLabel}</Text>
         <TouchableOpacity onPress={handleNextMonth} style={styles.navArrowBtn}>
           <Ionicons name={nextChevron} size={20} color={colors.primary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Minimal Visual PDF Download Strip */}
+      <Text style={[styles.sectionHeading, { textAlign }, urduTextStyle]}>
+        {t('reports.downloadPdfTitle')}
+      </Text>
+      <View style={styles.pdfStrip}>
+        <TouchableOpacity
+          style={[styles.pdfTile, shadows.sm]}
+          onPress={handleExportMonthlyFinance}
+          disabled={exportingType !== null}
+          activeOpacity={0.78}
+        >
+          <View style={[styles.pdfIconCircle, { backgroundColor: colors.primaryLight }]}>
+            {exportingType === 'FINANCE' ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons name="wallet-outline" size={22} color={colors.primary} />
+            )}
+          </View>
+          <Text style={[styles.pdfTileLabel, urduTextStyle]} numberOfLines={2}>
+            {t('reports.pdfMonthlyFinance')}
+          </Text>
+          <View style={styles.pdfBadge}>
+            <Text style={styles.pdfBadgeText}>PDF</Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.pdfTile, shadows.sm]}
+          onPress={handleExportStudentsAll}
+          disabled={exportingType !== null}
+          activeOpacity={0.78}
+        >
+          <View style={[styles.pdfIconCircle, { backgroundColor: colors.secondaryLight }]}>
+            {exportingType === 'STUDENTS' ? (
+              <ActivityIndicator size="small" color={colors.secondary} />
+            ) : (
+              <Ionicons name="people-outline" size={22} color={colors.secondary} />
+            )}
+          </View>
+          <Text style={[styles.pdfTileLabel, urduTextStyle]} numberOfLines={2}>
+            {t('reports.pdfStudentsAll')}
+          </Text>
+          <View style={styles.pdfBadge}>
+            <Text style={styles.pdfBadgeText}>PDF</Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.pdfTile, shadows.sm]}
+          onPress={handleExportAttendanceFees}
+          disabled={exportingType !== null}
+          activeOpacity={0.78}
+        >
+          <View style={[styles.pdfIconCircle, { backgroundColor: colors.warningLight }]}>
+            {exportingType === 'ATTENDANCE' ? (
+              <ActivityIndicator size="small" color={colors.warning} />
+            ) : (
+              <Ionicons name="checkbox-outline" size={22} color={colors.warning} />
+            )}
+          </View>
+          <Text style={[styles.pdfTileLabel, urduTextStyle]} numberOfLines={2}>
+            {t('reports.pdfAttendanceFees')}
+          </Text>
+          <View style={styles.pdfBadge}>
+            <Text style={styles.pdfBadgeText}>PDF</Text>
+          </View>
         </TouchableOpacity>
       </View>
 
@@ -315,7 +462,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.sm,
   },
   backBtn: {
@@ -346,6 +493,47 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.md,
     fontWeight: typography.weights.semibold,
     color: colors.text,
+  },
+  pdfStrip: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  pdfTile: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 6,
+  },
+  pdfIconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pdfTileLabel: {
+    fontSize: 11,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+    textAlign: 'center',
+  },
+  pdfBadge: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  pdfBadgeText: {
+    fontSize: 9,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+    letterSpacing: 0.5,
   },
   executiveCard: {
     marginHorizontal: spacing.lg,

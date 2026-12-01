@@ -21,12 +21,15 @@ import {
   studentRepository,
   transactionRepository,
 } from '../src/repositories';
+import type { MonthlyBreakdownRow } from '../src/repositories/transaction.repository';
 import { useAuth } from '../src/features/auth/auth.context';
 import { formatCurrency, useRTL } from '../src/i18n';
 import {
   exportMonthlyFinancePdf,
+  exportYearlyFinancePdf,
   exportOverallStudentsPdf,
   exportStudentAttendanceFeesPdf,
+  exportAttendanceSummaryPdf,
 } from '../src/services/pdfReports';
 import type { IncomeModel, ExpenseModel, MadrasaModel } from '../src/database/schema';
 
@@ -43,6 +46,7 @@ export default function ReportsScreen() {
   const { backIcon, prevChevron, nextChevron, textAlign, urduTextStyle } = useRTL();
   const { madrasaId } = useAuth();
 
+  const [periodMode, setPeriodMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const year = selectedDate.getFullYear();
   const month = selectedDate.getMonth() + 1;
@@ -51,6 +55,7 @@ export default function ReportsScreen() {
   const [incomes, setIncomes] = useState<IncomeModel[]>([]);
   const [expenses, setExpenses] = useState<ExpenseModel[]>([]);
   const [openingBalance, setOpeningBalance] = useState(0);
+  const [yearlyMonths, setYearlyMonths] = useState<MonthlyBreakdownRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [exportingType, setExportingType] = useState<string | null>(null);
 
@@ -59,20 +64,31 @@ export default function ReportsScreen() {
 
   const loadReportData = useCallback(async () => {
     try {
-      const [m, inc, exp, totals] = await Promise.all([
+      const prefix =
+        periodMode === 'YEARLY'
+          ? `${year}-`
+          : `${year}-${String(month).padStart(2, '0')}`;
+
+      const [m, inc, exp, totals, breakdown] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
-        transactionRepository.getRecentIncomes(activeMadrasaId, 500),
-        transactionRepository.getRecentExpenses(activeMadrasaId, 500),
-        transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
+        transactionRepository.getIncomesByPeriod(activeMadrasaId, prefix),
+        transactionRepository.getExpensesByPeriod(activeMadrasaId, prefix),
+        periodMode === 'YEARLY'
+          ? transactionRepository.calculateYearTotals(activeMadrasaId, year)
+          : transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
+        periodMode === 'YEARLY'
+          ? transactionRepository.getYearlyMonthlyBreakdown(activeMadrasaId, year)
+          : Promise.resolve([]),
       ]);
       setMadrasa(m);
       setIncomes(inc);
       setExpenses(exp);
       setOpeningBalance(totals.openingBalance);
+      setYearlyMonths(breakdown);
     } catch (e) {
       console.error('Failed to load reports data:', e);
     }
-  }, [activeMadrasaId, year, month]);
+  }, [activeMadrasaId, year, month, periodMode]);
 
   useEffect(() => {
     loadReportData();
@@ -84,43 +100,50 @@ export default function ReportsScreen() {
     setRefreshing(false);
   };
 
-  const handlePrevMonth = () => {
-    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  const handlePrevPeriod = () => {
+    setSelectedDate((prev) =>
+      periodMode === 'YEARLY'
+        ? new Date(prev.getFullYear() - 1, prev.getMonth(), 1)
+        : new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+    );
   };
 
-  const handleNextMonth = () => {
-    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  const handleNextPeriod = () => {
+    setSelectedDate((prev) =>
+      periodMode === 'YEARLY'
+        ? new Date(prev.getFullYear() + 1, prev.getMonth(), 1)
+        : new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+    );
   };
 
-  const monthLabel = useMemo(() => {
-    const locale = i18n.language === 'ur' ? 'ur-PK' : 'en-US';
+  const locale = i18n.language === 'ur' ? 'ur-PK' : 'en-US';
+
+  const periodLabel = useMemo(() => {
+    if (periodMode === 'YEARLY') return String(year);
     return selectedDate.toLocaleString(locale, { month: 'long', year: 'numeric' });
-  }, [selectedDate, i18n.language]);
-
-  const monthPattern = `${year}-${String(month).padStart(2, '0')}`;
-
-  const currentMonthIncomes = useMemo(
-    () => incomes.filter((i) => i.date.startsWith(monthPattern)),
-    [incomes, monthPattern]
-  );
-
-  const currentMonthExpenses = useMemo(
-    () => expenses.filter((e) => e.date.startsWith(monthPattern)),
-    [expenses, monthPattern]
-  );
+  }, [selectedDate, locale, periodMode, year]);
 
   const totalIncome = useMemo(
-    () => currentMonthIncomes.reduce((sum, i) => sum + (i.amount || 0), 0),
-    [currentMonthIncomes]
+    () => incomes.reduce((sum, i) => sum + (i.amount || 0), 0),
+    [incomes]
   );
 
   const totalExpense = useMemo(
-    () => currentMonthExpenses.reduce((sum, e) => sum + (e.amount || 0), 0),
-    [currentMonthExpenses]
+    () => expenses.reduce((sum, e) => sum + (e.amount || 0), 0),
+    [expenses]
   );
 
   const netCashflow = totalIncome - totalExpense;
   const isSurplus = netCashflow >= 0;
+
+  const maxYearlyBar = useMemo(() => {
+    let max = 1;
+    for (const r of yearlyMonths) {
+      if (r.income > max) max = r.income;
+      if (r.expense > max) max = r.expense;
+    }
+    return max;
+  }, [yearlyMonths]);
 
   const translateCategory = (type: 'INCOME' | 'EXPENSE', category: string) => {
     const key =
@@ -133,7 +156,7 @@ export default function ReportsScreen() {
 
   const incomeCategories = useMemo<CategoryBreakdown[]>(() => {
     const map = new Map<string, number>();
-    currentMonthIncomes.forEach((i) => {
+    incomes.forEach((i) => {
       map.set(i.category, (map.get(i.category) || 0) + i.amount);
     });
     const list: CategoryBreakdown[] = [];
@@ -145,11 +168,11 @@ export default function ReportsScreen() {
       });
     });
     return list.sort((a, b) => b.amount - a.amount);
-  }, [currentMonthIncomes, totalIncome]);
+  }, [incomes, totalIncome]);
 
   const expenseCategories = useMemo<CategoryBreakdown[]>(() => {
     const map = new Map<string, number>();
-    currentMonthExpenses.forEach((e) => {
+    expenses.forEach((e) => {
       map.set(e.category, (map.get(e.category) || 0) + e.amount);
     });
     const list: CategoryBreakdown[] = [];
@@ -161,20 +184,31 @@ export default function ReportsScreen() {
       });
     });
     return list.sort((a, b) => b.amount - a.amount);
-  }, [currentMonthExpenses, totalExpense]);
+  }, [expenses, totalExpense]);
 
-  const handleExportMonthlyFinance = async () => {
+  const handleExportFinancePdf = async () => {
     setExportingType('FINANCE');
     try {
-      await exportMonthlyFinancePdf({
-        madrasa,
-        monthLabel,
-        openingBalance,
-        totalIncome,
-        totalExpense,
-        incomes: currentMonthIncomes,
-        expenses: currentMonthExpenses,
-      });
+      if (periodMode === 'YEARLY') {
+        await exportYearlyFinancePdf({
+          madrasa,
+          year,
+          openingBalance,
+          totalIncome,
+          totalExpense,
+          monthlyRows: yearlyMonths,
+        });
+      } else {
+        await exportMonthlyFinancePdf({
+          madrasa,
+          monthLabel: periodLabel,
+          openingBalance,
+          totalIncome,
+          totalExpense,
+          incomes,
+          expenses,
+        });
+      }
     } catch (err) {
       console.error('Finance PDF export failed:', err);
       Alert.alert(t('common.error'), t('reports.pdfError'));
@@ -199,18 +233,29 @@ export default function ReportsScreen() {
   const handleExportAttendanceFees = async () => {
     setExportingType('ATTENDANCE');
     try {
-      const [students, attendanceMap, feesMap] = await Promise.all([
-        studentRepository.getStudentsByMadrasa(activeMadrasaId, 'ACTIVE'),
-        attendanceRepository.getMonthlySummary(activeMadrasaId, year, month),
-        transactionRepository.getStudentFeesByMonth(activeMadrasaId, year, month),
-      ]);
-      await exportStudentAttendanceFeesPdf({
-        madrasa,
-        monthLabel,
-        students,
-        attendanceMap,
-        feesMap,
-      });
+      const students = await studentRepository.getStudentsByMadrasa(activeMadrasaId, 'ACTIVE');
+      if (periodMode === 'YEARLY') {
+        const summaryMap = await attendanceRepository.getYearlySummary(activeMadrasaId, year, 'ALL');
+        await exportAttendanceSummaryPdf({
+          madrasa,
+          periodLabel: String(year),
+          sessionLabel: t('attendance.sessions.ALL'),
+          students,
+          summaryMap,
+        });
+      } else {
+        const [attendanceMap, feesMap] = await Promise.all([
+          attendanceRepository.getMonthlySummary(activeMadrasaId, year, month, 'ALL'),
+          transactionRepository.getStudentFeesByMonth(activeMadrasaId, year, month),
+        ]);
+        await exportStudentAttendanceFeesPdf({
+          madrasa,
+          monthLabel: periodLabel,
+          students,
+          attendanceMap,
+          feesMap,
+        });
+      }
     } catch (err) {
       console.error('Attendance & Fees PDF export failed:', err);
       Alert.alert(t('common.error'), t('reports.pdfError'));
@@ -219,7 +264,7 @@ export default function ReportsScreen() {
     }
   };
 
-  const hasData = currentMonthIncomes.length > 0 || currentMonthExpenses.length > 0;
+  const hasData = incomes.length > 0 || expenses.length > 0;
 
   return (
     <ScrollView
@@ -242,15 +287,31 @@ export default function ReportsScreen() {
         </Text>
       </View>
 
-      {/* Month Navigator */}
-      <View style={styles.monthNavigator}>
-        <TouchableOpacity onPress={handlePrevMonth} style={styles.navArrowBtn}>
-          <Ionicons name={prevChevron} size={20} color={colors.primary} />
-        </TouchableOpacity>
-        <Text style={styles.monthLabelText}>{monthLabel}</Text>
-        <TouchableOpacity onPress={handleNextMonth} style={styles.navArrowBtn}>
-          <Ionicons name={nextChevron} size={20} color={colors.primary} />
-        </TouchableOpacity>
+      {/* Period Toggle [ Monthly ] [ Yearly ] + Navigator */}
+      <View style={styles.periodBar}>
+        <View style={styles.periodSegmented}>
+          {(['MONTHLY', 'YEARLY'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              style={[styles.periodBtn, periodMode === m && styles.periodBtnActive]}
+              onPress={() => setPeriodMode(m)}
+            >
+              <Text style={[styles.periodBtnText, periodMode === m && styles.periodBtnTextActive]}>
+                {m === 'MONTHLY' ? t('reports.monthly') : t('reports.yearly')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.monthNavigator}>
+          <TouchableOpacity onPress={handlePrevPeriod} style={styles.navArrowBtn}>
+            <Ionicons name={prevChevron} size={18} color={colors.primary} />
+          </TouchableOpacity>
+          <Text style={styles.monthLabelText}>{periodLabel}</Text>
+          <TouchableOpacity onPress={handleNextPeriod} style={styles.navArrowBtn}>
+            <Ionicons name={nextChevron} size={18} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Minimal Visual PDF Download Strip */}
@@ -260,7 +321,7 @@ export default function ReportsScreen() {
       <View style={styles.pdfStrip}>
         <TouchableOpacity
           style={[styles.pdfTile, shadows.sm]}
-          onPress={handleExportMonthlyFinance}
+          onPress={handleExportFinancePdf}
           disabled={exportingType !== null}
           activeOpacity={0.78}
         >
@@ -272,7 +333,9 @@ export default function ReportsScreen() {
             )}
           </View>
           <Text style={[styles.pdfTileLabel, urduTextStyle]} numberOfLines={2}>
-            {t('reports.pdfMonthlyFinance')}
+            {periodMode === 'YEARLY'
+              ? t('reports.pdfYearlyFinance')
+              : t('reports.pdfMonthlyFinance')}
           </Text>
           <View style={styles.pdfBadge}>
             <Text style={styles.pdfBadgeText}>PDF</Text>
@@ -325,7 +388,8 @@ export default function ReportsScreen() {
       {/* Executive Summary Card */}
       <Card style={styles.executiveCard} elevation="md">
         <Text style={[styles.cardHeaderTitle, { textAlign }, urduTextStyle]}>
-          {t('reports.monthlySummary')}
+          {periodMode === 'YEARLY' ? t('reports.yearlySummary') : t('reports.monthlySummary')} (
+          {periodLabel})
         </Text>
 
         <View style={styles.summaryGrid}>
@@ -368,6 +432,63 @@ export default function ReportsScreen() {
           />
         </View>
       </Card>
+
+      {/* 12-Month Breakdown (Yearly Mode Only — tap any month to drill down) */}
+      {periodMode === 'YEARLY' && yearlyMonths.length > 0 && (
+        <>
+          <Text style={[styles.sectionHeading, { textAlign }, urduTextStyle]}>
+            {t('reports.monthlyBreakdown')} ({year})
+          </Text>
+          <Card style={styles.breakdownCard} elevation="sm">
+            {yearlyMonths.map((row) => {
+              const shortMonth = new Date(year, row.month - 1, 1).toLocaleString(locale, {
+                month: 'short',
+              });
+              const incW = Math.round((row.income / maxYearlyBar) * 100);
+              const expW = Math.round((row.expense / maxYearlyBar) * 100);
+              return (
+                <TouchableOpacity
+                  key={row.month}
+                  style={styles.yearMonthRow}
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    setSelectedDate(new Date(year, row.month - 1, 1));
+                    setPeriodMode('MONTHLY');
+                  }}
+                >
+                  <Text style={styles.yearMonthLabel}>{shortMonth}</Text>
+                  <View style={styles.yearBarsCol}>
+                    <View style={styles.miniBarTrack}>
+                      <View
+                        style={[
+                          styles.miniBarFill,
+                          { width: `${Math.max(incW, row.income > 0 ? 4 : 0)}%`, backgroundColor: colors.success },
+                        ]}
+                      />
+                    </View>
+                    <View style={styles.miniBarTrack}>
+                      <View
+                        style={[
+                          styles.miniBarFill,
+                          { width: `${Math.max(expW, row.expense > 0 ? 4 : 0)}%`, backgroundColor: colors.error },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.yearMonthNet,
+                      { color: row.net >= 0 ? colors.success : colors.error },
+                    ]}
+                  >
+                    {formatCurrency(row.net, currency, row.net >= 0 ? '+' : '-')}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </Card>
+        </>
+      )}
 
       {!hasData ? (
         <EmptyState
@@ -475,22 +596,52 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.bold,
     color: colors.primary,
   },
-  monthNavigator: {
+  periodBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
+    gap: spacing.sm,
+  },
+  periodSegmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radius.full,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  periodBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+  },
+  periodBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  periodBtnText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.textSecondary,
+  },
+  periodBtnTextActive: {
+    color: colors.textInverse,
+  },
+  monthNavigator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   navArrowBtn: {
-    padding: spacing.sm,
+    padding: spacing.xs,
     backgroundColor: colors.surface,
     borderRadius: radius.full,
     borderWidth: 1,
     borderColor: colors.border,
   },
   monthLabelText: {
-    fontSize: typography.sizes.md,
+    fontSize: typography.sizes.sm,
     fontWeight: typography.weights.semibold,
     color: colors.text,
   },
@@ -594,6 +745,40 @@ const styles = StyleSheet.create({
   breakdownCard: {
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
+  },
+  yearMonthRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    gap: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  yearMonthLabel: {
+    width: 42,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textSecondary,
+  },
+  yearBarsCol: {
+    flex: 1,
+    gap: 4,
+  },
+  miniBarTrack: {
+    height: 6,
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+  },
+  miniBarFill: {
+    height: '100%',
+    borderRadius: radius.full,
+  },
+  yearMonthNet: {
+    minWidth: 78,
+    textAlign: 'right',
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
   },
   breakdownItem: {
     marginBottom: spacing.md,

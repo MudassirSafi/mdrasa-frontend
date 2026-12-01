@@ -2,6 +2,7 @@ export type SyncStatus = 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED';
 export type UserRole = 'Admin' | 'Staff' | 'Viewer';
 export type AppLanguage = 'en' | 'ur';
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LEAVE';
+export type AttendanceSession = 'MORNING' | 'DAY' | 'NIGHT';
 
 export interface MadrasaModel {
   id: string;
@@ -9,6 +10,7 @@ export interface MadrasaModel {
   address?: string;
   phone?: string;
   currency: string;
+  attendanceSessions?: string; // e.g. 'MORNING,DAY,NIGHT'
   version?: number;
   deletedAt?: string | null;
   updatedBy?: string;
@@ -153,6 +155,7 @@ export interface StudentAttendanceModel {
   madrasaId: string;
   studentId: string;
   date: string; // YYYY-MM-DD
+  session: AttendanceSession;
   status: AttendanceStatus;
   note?: string;
   syncStatus: SyncStatus;

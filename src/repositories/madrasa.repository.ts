@@ -32,12 +32,13 @@ export class MadrasaRepository extends BaseRepository<MadrasaModel> {
         const nextVersion = (existing.version ?? 1) + 1;
         await db.runAsync(
           `UPDATE madrasa
-           SET name = ?, address = ?, phone = ?, currency = ?, version = ?, updatedBy = ?, syncStatus = 'PENDING', updatedAt = ?
+           SET name = ?, address = ?, phone = ?, currency = ?, attendanceSessions = ?, version = ?, updatedBy = ?, syncStatus = 'PENDING', updatedAt = ?
            WHERE id = ?;`,
           madrasa.name,
           madrasa.address || null,
           madrasa.phone || null,
           madrasa.currency,
+          madrasa.attendanceSessions || 'MORNING,DAY,NIGHT',
           nextVersion,
           madrasa.updatedBy || null,
           now,
@@ -47,19 +48,25 @@ export class MadrasaRepository extends BaseRepository<MadrasaModel> {
           this.syncEntityType,
           madrasa.id,
           'UPDATE',
-          { ...madrasa, version: nextVersion, updatedAt: now },
+          {
+            ...madrasa,
+            attendanceSessions: madrasa.attendanceSessions || 'MORNING,DAY,NIGHT',
+            version: nextVersion,
+            updatedAt: now,
+          },
           db
         );
       } else {
         const created = madrasa.createdAt || now;
         await db.runAsync(
-          `INSERT INTO madrasa (id, name, address, phone, currency, version, updatedBy, syncStatus, createdAt, updatedAt)
-           VALUES (?, ?, ?, ?, ?, 1, ?, 'PENDING', ?, ?);`,
+          `INSERT INTO madrasa (id, name, address, phone, currency, attendanceSessions, version, updatedBy, syncStatus, createdAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'PENDING', ?, ?);`,
           madrasa.id,
           madrasa.name,
           madrasa.address || null,
           madrasa.phone || null,
           madrasa.currency,
+          madrasa.attendanceSessions || 'MORNING,DAY,NIGHT',
           madrasa.updatedBy || null,
           created,
           now
@@ -68,7 +75,13 @@ export class MadrasaRepository extends BaseRepository<MadrasaModel> {
           this.syncEntityType,
           madrasa.id,
           'INSERT',
-          { ...madrasa, version: 1, createdAt: created, updatedAt: now },
+          {
+            ...madrasa,
+            attendanceSessions: madrasa.attendanceSessions || 'MORNING,DAY,NIGHT',
+            version: 1,
+            createdAt: created,
+            updatedAt: now,
+          },
           db
         );
       }
@@ -80,13 +93,14 @@ export class MadrasaRepository extends BaseRepository<MadrasaModel> {
     const now = new Date().toISOString();
     await db.runAsync(
       `INSERT OR REPLACE INTO madrasa (
-        id, name, address, phone, currency, version, deletedAt, updatedBy, syncStatus, createdAt, updatedAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', ?, ?);`,
+        id, name, address, phone, currency, attendanceSessions, version, deletedAt, updatedBy, syncStatus, createdAt, updatedAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', ?, ?);`,
       remote.id,
       remote.name,
       remote.address || null,
       remote.phone || null,
       remote.currency || 'Rs',
+      remote.attendanceSessions || 'MORNING,DAY,NIGHT',
       remote.version ?? 1,
       remote.deletedAt || null,
       remote.updatedBy || null,

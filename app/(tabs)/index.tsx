@@ -286,6 +286,12 @@ export default function DashboardScreen() {
           onPress={() => router.push('/(tabs)/students')}
         />
         <QuickActionTile
+          label={t('dashboard.attendance')}
+          icon="checkmark-done-circle"
+          color="#0D9488"
+          onPress={() => router.push('/attendance')}
+        />
+        <QuickActionTile
           label={t('dashboard.teachers')}
           icon="school"
           color={colors.secondary}

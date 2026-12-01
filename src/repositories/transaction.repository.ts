@@ -9,6 +9,13 @@ export interface FinancialTotals {
   closingBalance: number;
 }
 
+export interface MonthlyBreakdownRow {
+  month: number; // 1..12
+  income: number;
+  expense: number;
+  net: number;
+}
+
 export type RecentActivityItem =
   | (IncomeModel & { type: 'INCOME' })
   | (ExpenseModel & { type: 'EXPENSE' });
@@ -262,6 +269,110 @@ export class TransactionRepository {
       }
     }
     return map;
+  }
+
+  async getIncomesByPeriod(madrasaId: string, datePrefix: string): Promise<IncomeModel[]> {
+    const db = await this.getDb();
+    return await db.getAllAsync<IncomeModel>(
+      `SELECT * FROM income
+       WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?
+       ORDER BY date DESC, createdAt DESC;`,
+      madrasaId,
+      `${datePrefix}%`
+    );
+  }
+
+  async getExpensesByPeriod(madrasaId: string, datePrefix: string): Promise<ExpenseModel[]> {
+    const db = await this.getDb();
+    return await db.getAllAsync<ExpenseModel>(
+      `SELECT * FROM expenses
+       WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?
+       ORDER BY date DESC, createdAt DESC;`,
+      madrasaId,
+      `${datePrefix}%`
+    );
+  }
+
+  async calculateYearTotals(madrasaId: string, year: number): Promise<FinancialTotals> {
+    const db = await this.getDb();
+    const yearStart = `${year}-01-01`;
+    const yearPattern = `${year}%`;
+
+    const [priorIncome, priorExpense, incomeRow, expenseRow] = await Promise.all([
+      db.getFirstAsync<{ total: number }>(
+        `SELECT COALESCE(SUM(amount), 0) as total FROM income WHERE madrasaId = ? AND deletedAt IS NULL AND date < ?;`,
+        madrasaId,
+        yearStart
+      ),
+      db.getFirstAsync<{ total: number }>(
+        `SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE madrasaId = ? AND deletedAt IS NULL AND date < ?;`,
+        madrasaId,
+        yearStart
+      ),
+      db.getFirstAsync<{ total: number }>(
+        `SELECT COALESCE(SUM(amount), 0) as total FROM income WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?;`,
+        madrasaId,
+        yearPattern
+      ),
+      db.getFirstAsync<{ total: number }>(
+        `SELECT COALESCE(SUM(amount), 0) as total FROM expenses WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?;`,
+        madrasaId,
+        yearPattern
+      ),
+    ]);
+
+    const openingBalance = (priorIncome?.total ?? 0) - (priorExpense?.total ?? 0);
+    const totalIncome = incomeRow?.total ?? 0;
+    const totalExpense = expenseRow?.total ?? 0;
+    const closingBalance = openingBalance + totalIncome - totalExpense;
+
+    return { openingBalance, totalIncome, totalExpense, closingBalance };
+  }
+
+  async getYearlyMonthlyBreakdown(
+    madrasaId: string,
+    year: number
+  ): Promise<MonthlyBreakdownRow[]> {
+    const db = await this.getDb();
+    const yearPattern = `${year}-%`;
+
+    const [incRows, expRows] = await Promise.all([
+      db.getAllAsync<{ ym: string; total: number }>(
+        `SELECT substr(date, 1, 7) as ym, COALESCE(SUM(amount), 0) as total
+         FROM income
+         WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?
+         GROUP BY ym;`,
+        madrasaId,
+        yearPattern
+      ),
+      db.getAllAsync<{ ym: string; total: number }>(
+        `SELECT substr(date, 1, 7) as ym, COALESCE(SUM(amount), 0) as total
+         FROM expenses
+         WHERE madrasaId = ? AND deletedAt IS NULL AND date LIKE ?
+         GROUP BY ym;`,
+        madrasaId,
+        yearPattern
+      ),
+    ]);
+
+    const incMap = new Map<number, number>();
+    for (const r of incRows) {
+      const m = Number(r.ym.split('-')[1]);
+      if (m >= 1 && m <= 12) incMap.set(m, r.total);
+    }
+    const expMap = new Map<number, number>();
+    for (const r of expRows) {
+      const m = Number(r.ym.split('-')[1]);
+      if (m >= 1 && m <= 12) expMap.set(m, r.total);
+    }
+
+    const result: MonthlyBreakdownRow[] = [];
+    for (let m = 1; m <= 12; m++) {
+      const income = incMap.get(m) || 0;
+      const expense = expMap.get(m) || 0;
+      result.push({ month: m, income, expense, net: income - expense });
+    }
+    return result;
   }
 
   async getRecentIncomes(madrasaId: string, limit = 20): Promise<IncomeModel[]> {

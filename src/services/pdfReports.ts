@@ -8,6 +8,7 @@ import type {
   StudentModel,
 } from '../database/schema';
 import type { StudentAttendanceSummary } from '../repositories/attendance.repository';
+import type { MonthlyBreakdownRow } from '../repositories/transaction.repository';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -550,4 +551,190 @@ export async function exportTransactionReceiptPdf(params: {
   `;
 
   await generateAndSharePdf(html, `${madrasaName} - Receipt`);
+}
+
+export async function exportYearlyFinancePdf(params: {
+  madrasa: MadrasaModel | null;
+  year: number;
+  openingBalance: number;
+  totalIncome: number;
+  totalExpense: number;
+  monthlyRows: MonthlyBreakdownRow[];
+}): Promise<void> {
+  const isRTL = i18n.language === 'ur';
+  const currency = params.madrasa?.currency || 'Rs';
+  const madrasaName = params.madrasa?.name || i18n.t('common.appName');
+  const closing = params.openingBalance + params.totalIncome - params.totalExpense;
+  const locale = isRTL ? 'ur-PK' : 'en-US';
+  const nowStr = new Date().toLocaleDateString();
+
+  const rowsHtml = params.monthlyRows
+    .map((r) => {
+      const mName = new Date(params.year, r.month - 1, 1).toLocaleString(locale, {
+        month: 'long',
+      });
+      return `
+      <tr>
+        <td>${r.month}</td>
+        <td><strong>${esc(mName)}</strong></td>
+        <td class="num green">${fmtMoney(r.income, currency, '+')}</td>
+        <td class="num red">${fmtMoney(r.expense, currency, '-')}</td>
+        <td class="num ${r.net >= 0 ? 'green' : 'red'}">${fmtMoney(
+          r.net,
+          currency,
+          r.net >= 0 ? '+' : '-'
+        )}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8" />${baseStyles(isRTL)}</head>
+    <body>
+      <div class="header">
+        <div>
+          <h1 class="brand-name">${esc(madrasaName)}</h1>
+          <div class="brand-meta">${esc(params.madrasa?.address || '')}</div>
+        </div>
+        <div class="report-badge">${esc(i18n.t('reports.pdfYearlyFinance'))} — ${params.year}</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('finance.openingBalance'))}</div>
+          <div class="stat-val primary">${fmtMoney(params.openingBalance, currency)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('reports.totalIncome'))}</div>
+          <div class="stat-val green">${fmtMoney(params.totalIncome, currency, '+')}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('reports.totalExpenses'))}</div>
+          <div class="stat-val red">${fmtMoney(params.totalExpense, currency, '-')}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('finance.closingBalance'))}</div>
+          <div class="stat-val primary">${fmtMoney(closing, currency)}</div>
+        </div>
+      </div>
+
+      <h3>${esc(i18n.t('reports.monthlyBreakdown'))} (${params.year})</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>${esc(i18n.t('finance.date'))}</th>
+            <th class="num">${esc(i18n.t('finance.income'))}</th>
+            <th class="num">${esc(i18n.t('finance.expense'))}</th>
+            <th class="num">${esc(i18n.t('reports.netCashflow'))}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="footer">
+        <span>${esc(madrasaName)}</span>
+        <span>${esc(i18n.t('reports.generatedOn'))}: ${esc(nowStr)}</span>
+      </div>
+    </body>
+    </html>
+  `;
+
+  await generateAndSharePdf(html, `${madrasaName} - Annual Finance ${params.year}`);
+}
+
+export async function exportAttendanceSummaryPdf(params: {
+  madrasa: MadrasaModel | null;
+  periodLabel: string;
+  sessionLabel: string;
+  students: StudentModel[];
+  summaryMap: Record<string, StudentAttendanceSummary>;
+}): Promise<void> {
+  const isRTL = i18n.language === 'ur';
+  const madrasaName = params.madrasa?.name || i18n.t('common.appName');
+  const nowStr = new Date().toLocaleDateString();
+
+  let totP = 0;
+  let totA = 0;
+
+  const rowsHtml = params.students
+    .map((s, idx) => {
+      const st = params.summaryMap[s.id] || { present: 0, absent: 0, leave: 0, percentage: 0 };
+      totP += st.present;
+      totA += st.absent;
+      const pctClass = st.percentage >= 80 ? 'pill-green' : st.percentage >= 60 ? 'pill-gray' : 'pill-red';
+      return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${esc(s.fullName)}</strong></td>
+        <td>${esc(s.guardianName || '-')}</td>
+        <td>${esc(s.program || '-')}</td>
+        <td class="num green">${st.present}</td>
+        <td class="num red">${st.absent}</td>
+        <td class="num"><span class="pill ${pctClass}">${st.percentage}%</span></td>
+      </tr>`;
+    })
+    .join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8" />${baseStyles(isRTL)}</head>
+    <body>
+      <div class="header">
+        <div>
+          <h1 class="brand-name">${esc(madrasaName)}</h1>
+          <div class="brand-meta">${esc(params.periodLabel)} • ${esc(params.sessionLabel)}</div>
+        </div>
+        <div class="report-badge">${esc(i18n.t('attendance.title'))}</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('students.title'))}</div>
+          <div class="stat-val primary">${params.students.length}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('attendance.present'))}</div>
+          <div class="stat-val green">${totP}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('attendance.absent'))}</div>
+          <div class="stat-val red">${totA}</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>${esc(i18n.t('students.fullName'))}</th>
+            <th>${esc(i18n.t('students.guardianName'))}</th>
+            <th>${esc(i18n.t('students.program'))}</th>
+            <th class="num">${esc(i18n.t('attendance.present'))}</th>
+            <th class="num">${esc(i18n.t('attendance.absent'))}</th>
+            <th class="num">${esc(i18n.t('attendance.colPercent'))}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            rowsHtml ||
+            `<tr><td colspan="7" style="text-align:center;color:#94A3B8;">${esc(
+              i18n.t('attendance.noActiveStudents')
+            )}</td></tr>`
+          }
+        </tbody>
+      </table>
+
+      <div class="footer">
+        <span>${esc(madrasaName)}</span>
+        <span>${esc(i18n.t('reports.generatedOn'))}: ${esc(nowStr)}</span>
+      </div>
+    </body>
+    </html>
+  `;
+
+  await generateAndSharePdf(html, `${madrasaName} - Attendance (${params.periodLabel})`);
 }

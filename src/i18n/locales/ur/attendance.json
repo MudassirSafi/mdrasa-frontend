@@ -1,0 +1,32 @@
+{
+  "title": "حاضری",
+  "daily": "روزانہ",
+  "monthly": "ماہانہ",
+  "yearly": "سالانہ",
+  "today": "آج",
+  "sessions": {
+    "ALL": "تمام اوقات",
+    "MORNING": "صبح",
+    "DAY": "دوپہر",
+    "NIGHT": "رات"
+  },
+  "sessionSettingsTitle": "حاضری کے اوقات",
+  "sessionSettingsHint": "منتخب کریں کہ آپ کے مدرسے میں روزانہ کن اوقات میں حاضری لی جاتی ہے۔",
+  "fridayOffTitle": "جمعہ کی تعطیل (چھٹی)",
+  "fridayOffDesc": "جمعہ کے دن چھٹی ہے۔ آج کی حاضری بند ہے۔",
+  "overrideFriday": "پھر بھی حاضری لیں",
+  "markAllPresent": "سب حاضر",
+  "present": "حاضر",
+  "absent": "غیر حاضر",
+  "unmarked": "باقی",
+  "shortP": "ح",
+  "shortA": "غ",
+  "colSerial": "نمبر",
+  "colStudent": "طالب علم / والد",
+  "colPercent": "فیصد",
+  "downloadMonthlyPdf": "ماہانہ PDF",
+  "downloadYearlyPdf": "سالانہ PDF",
+  "noActiveStudents": "کوئی فعال طالب علم نہیں ملا",
+  "noActiveStudentsDesc": "روزانہ حاضری لینے کے لیے پہلے طلبہ شامل کریں۔",
+  "allMarkedSuccess": "تمام طلبہ حاضر درج ہو گئے۔"
+}

@@ -15,6 +15,7 @@ import enSponsors from './locales/en/sponsors.json';
 import enReports from './locales/en/reports.json';
 import enSettings from './locales/en/settings.json';
 import enValidation from './locales/en/validation.json';
+import enAttendance from './locales/en/attendance.json';
 
 import urCommon from './locales/ur/common.json';
 import urAuth from './locales/ur/auth.json';
@@ -26,6 +27,7 @@ import urSponsors from './locales/ur/sponsors.json';
 import urReports from './locales/ur/reports.json';
 import urSettings from './locales/ur/settings.json';
 import urValidation from './locales/ur/validation.json';
+import urAttendance from './locales/ur/attendance.json';
 
 const LANGUAGE_STORAGE_KEY = 'app_language';
 
@@ -42,6 +44,7 @@ const enBundle = {
   reports: enReports,
   settings: enSettings,
   validation: enValidation,
+  attendance: enAttendance,
 };
 
 const urBundle = {
@@ -57,6 +60,7 @@ const urBundle = {
   reports: urReports,
   settings: urSettings,
   validation: urValidation,
+  attendance: urAttendance,
 };
 
 export const resources = {

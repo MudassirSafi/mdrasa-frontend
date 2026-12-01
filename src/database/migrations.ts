@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_DB_VERSION = 3;
+export const CURRENT_DB_VERSION = 4;
 
 async function addColumnIfMissing(
   db: SQLiteDatabase,
@@ -313,6 +313,71 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.runAsync(
         'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
         3,
+        new Date().toISOString()
+      );
+    });
+  }
+
+  // Non-destructive Migration v4: 3-Session Daily Attendance (MORNING/DAY/NIGHT) + Madrasa session prefs
+  if (currentVersion < 4) {
+    await db.withTransactionAsync(async () => {
+      await addColumnIfMissing(
+        db,
+        'madrasa',
+        'attendanceSessions',
+        "TEXT NOT NULL DEFAULT 'MORNING,DAY,NIGHT'"
+      );
+
+      // Rebuild student_attendance safely to expand unique constraint to (madrasaId, studentId, date, session)
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS student_attendance_v4 (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          studentId TEXT NOT NULL,
+          date TEXT NOT NULL,
+          session TEXT NOT NULL DEFAULT 'MORNING' CHECK(session IN ('MORNING', 'DAY', 'NIGHT')),
+          status TEXT NOT NULL CHECK(status IN ('PRESENT', 'ABSENT', 'LEAVE')),
+          note TEXT,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+      `);
+
+      const existingCols = await db.getAllAsync<{ name: string }>(
+        'PRAGMA table_info(student_attendance);'
+      );
+      if (existingCols.length > 0) {
+        const hasSession = existingCols.some((c) => c.name === 'session');
+        if (hasSession) {
+          await db.execAsync(`
+            INSERT OR IGNORE INTO student_attendance_v4
+              (id, madrasaId, studentId, date, session, status, note, syncStatus, createdAt, updatedAt)
+            SELECT id, madrasaId, studentId, date, session, status, note, syncStatus, createdAt, updatedAt
+            FROM student_attendance;
+          `);
+        } else {
+          await db.execAsync(`
+            INSERT OR IGNORE INTO student_attendance_v4
+              (id, madrasaId, studentId, date, session, status, note, syncStatus, createdAt, updatedAt)
+            SELECT id, madrasaId, studentId, date, 'MORNING', status, note, syncStatus, createdAt, updatedAt
+            FROM student_attendance;
+          `);
+        }
+        await db.execAsync('DROP TABLE student_attendance;');
+      }
+
+      await db.execAsync(`
+        ALTER TABLE student_attendance_v4 RENAME TO student_attendance;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_unique_session
+          ON student_attendance(madrasaId, studentId, date, session);
+        CREATE INDEX IF NOT EXISTS idx_attendance_madrasa_date_session
+          ON student_attendance(madrasaId, date, session);
+      `);
+
+      await db.runAsync(
+        'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
+        4,
         new Date().toISOString()
       );
     });

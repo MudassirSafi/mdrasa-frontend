@@ -46,6 +46,7 @@ export default function FinanceScreen() {
   const canEdit = role !== 'Viewer';
   const activeMadrasaId = madrasaId || 'default_madrasa';
 
+  const [periodMode, setPeriodMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const year = selectedDate.getFullYear();
   const month = selectedDate.getMonth() + 1;
@@ -97,11 +98,18 @@ export default function FinanceScreen() {
 
   const loadFinanceData = useCallback(async () => {
     try {
+      const periodPrefix =
+        periodMode === 'YEARLY'
+          ? `${year}-`
+          : `${year}-${String(month).padStart(2, '0')}`;
+
       const [madrasa, inc, exp, totals, balance, teachers] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
-        transactionRepository.getRecentIncomes(activeMadrasaId, 200),
-        transactionRepository.getRecentExpenses(activeMadrasaId, 200),
-        transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
+        transactionRepository.getIncomesByPeriod(activeMadrasaId, periodPrefix),
+        transactionRepository.getExpensesByPeriod(activeMadrasaId, periodPrefix),
+        periodMode === 'YEARLY'
+          ? transactionRepository.calculateYearTotals(activeMadrasaId, year)
+          : transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
         transactionRepository.getOverallBalance(activeMadrasaId),
         teacherRepository.getActiveTeachersWithSalaries(activeMadrasaId),
       ]);
@@ -115,7 +123,7 @@ export default function FinanceScreen() {
     } catch (e) {
       console.error('Failed to load finance data:', e);
     }
-  }, [activeMadrasaId, year, month]);
+  }, [activeMadrasaId, year, month, periodMode]);
 
   useEffect(() => {
     loadFinanceData();
@@ -127,18 +135,27 @@ export default function FinanceScreen() {
     setRefreshing(false);
   };
 
-  const handlePrevMonth = () => {
-    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  const handlePrevPeriod = () => {
+    setSelectedDate((prev) =>
+      periodMode === 'YEARLY'
+        ? new Date(prev.getFullYear() - 1, prev.getMonth(), 1)
+        : new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+    );
   };
 
-  const handleNextMonth = () => {
-    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  const handleNextPeriod = () => {
+    setSelectedDate((prev) =>
+      periodMode === 'YEARLY'
+        ? new Date(prev.getFullYear() + 1, prev.getMonth(), 1)
+        : new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+    );
   };
 
-  const monthLabel = useMemo(() => {
+  const periodLabel = useMemo(() => {
+    if (periodMode === 'YEARLY') return String(year);
     const locale = i18n.language === 'ur' ? 'ur-PK' : 'en-US';
     return selectedDate.toLocaleString(locale, { month: 'long', year: 'numeric' });
-  }, [selectedDate, i18n.language]);
+  }, [selectedDate, i18n.language, periodMode, year]);
 
   const translateCategory = (type: 'INCOME' | 'EXPENSE', category: string) => {
     const key =
@@ -157,13 +174,8 @@ export default function FinanceScreen() {
   };
 
   const ledgerItems = useMemo<LedgerItem[]>(() => {
-    const monthPattern = `${year}-${String(month).padStart(2, '0')}`;
-    const mappedIncomes: LedgerItem[] = incomes
-      .filter((i) => i.date.startsWith(monthPattern))
-      .map((i) => ({ ...i, type: 'INCOME' }));
-    const mappedExpenses: LedgerItem[] = expenses
-      .filter((e) => e.date.startsWith(monthPattern))
-      .map((e) => ({ ...e, type: 'EXPENSE' }));
+    const mappedIncomes: LedgerItem[] = incomes.map((i) => ({ ...i, type: 'INCOME' }));
+    const mappedExpenses: LedgerItem[] = expenses.map((e) => ({ ...e, type: 'EXPENSE' }));
 
     let combined = [...mappedIncomes, ...mappedExpenses];
     if (activeTab === 'INCOME') {
@@ -176,7 +188,7 @@ export default function FinanceScreen() {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return a.createdAt < b.createdAt ? 1 : -1;
     });
-  }, [incomes, expenses, year, month, activeTab]);
+  }, [incomes, expenses, activeTab]);
 
   const handleSaveIncome = async () => {
     const res = incomeSchema.safeParse(incomeForm);
@@ -354,15 +366,31 @@ export default function FinanceScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Month Navigator */}
-      <View style={styles.monthNavigator}>
-        <TouchableOpacity onPress={handlePrevMonth} style={styles.navArrowBtn}>
-          <Ionicons name={prevChevron} size={20} color={colors.primary} />
-        </TouchableOpacity>
-        <Text style={styles.monthLabelText}>{monthLabel}</Text>
-        <TouchableOpacity onPress={handleNextMonth} style={styles.navArrowBtn}>
-          <Ionicons name={nextChevron} size={20} color={colors.primary} />
-        </TouchableOpacity>
+      {/* Period Switcher [ Monthly ] [ Yearly ] + Navigator */}
+      <View style={styles.periodBar}>
+        <View style={styles.periodSegmented}>
+          {(['MONTHLY', 'YEARLY'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              style={[styles.periodBtn, periodMode === m && styles.periodBtnActive]}
+              onPress={() => setPeriodMode(m)}
+            >
+              <Text style={[styles.periodBtnText, periodMode === m && styles.periodBtnTextActive]}>
+                {m === 'MONTHLY' ? t('reports.monthly') : t('reports.yearly')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.monthNavigator}>
+          <TouchableOpacity onPress={handlePrevPeriod} style={styles.navArrowBtn}>
+            <Ionicons name={prevChevron} size={18} color={colors.primary} />
+          </TouchableOpacity>
+          <Text style={styles.monthLabelText}>{periodLabel}</Text>
+          <TouchableOpacity onPress={handleNextPeriod} style={styles.navArrowBtn}>
+            <Ionicons name={nextChevron} size={18} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* High-Integrity Balance Card */}
@@ -963,12 +991,42 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: typography.weights.semibold,
   },
-  monthNavigator: {
+  periodBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs,
+    gap: spacing.sm,
+  },
+  periodSegmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radius.full,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  periodBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+  },
+  periodBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  periodBtnText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.textSecondary,
+  },
+  periodBtnTextActive: {
+    color: colors.textInverse,
+  },
+  monthNavigator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   navArrowBtn: {
     padding: spacing.sm,

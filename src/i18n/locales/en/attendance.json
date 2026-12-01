@@ -1,0 +1,32 @@
+{
+  "title": "Attendance",
+  "daily": "Daily",
+  "monthly": "Monthly",
+  "yearly": "Yearly",
+  "today": "Today",
+  "sessions": {
+    "ALL": "All Sessions",
+    "MORNING": "Morning",
+    "DAY": "Day",
+    "NIGHT": "Night"
+  },
+  "sessionSettingsTitle": "Attendance Sessions",
+  "sessionSettingsHint": "Choose which daily times your madrasa takes attendance.",
+  "fridayOffTitle": "Friday Holiday (Jumu'ah Off)",
+  "fridayOffDesc": "Friday is off. Attendance is paused for today.",
+  "overrideFriday": "Mark Anyway",
+  "markAllPresent": "All Present",
+  "present": "Present",
+  "absent": "Absent",
+  "unmarked": "Unmarked",
+  "shortP": "P",
+  "shortA": "A",
+  "colSerial": "#",
+  "colStudent": "Student / F.Name",
+  "colPercent": "%",
+  "downloadMonthlyPdf": "Monthly PDF",
+  "downloadYearlyPdf": "Yearly PDF",
+  "noActiveStudents": "No active students found",
+  "noActiveStudentsDesc": "Add students in the Students tab to take daily attendance.",
+  "allMarkedSuccess": "All students marked Present."
+}

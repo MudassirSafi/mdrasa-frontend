@@ -178,14 +178,26 @@ export default function StudentsScreen() {
             <Text style={styles.countPillText}>{filteredStudents.length}</Text>
           </View>
         </View>
-        {canEdit && (
-          <Button
-            title={t('students.addStudent')}
-            icon="add"
-            onPress={handleOpenAddModal}
-            style={styles.addBtn}
-          />
-        )}
+        <View style={styles.topActions}>
+          <TouchableOpacity
+            style={styles.attendanceQuickBtn}
+            onPress={() => router.push('/attendance')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="checkmark-done-outline" size={16} color={colors.primary} />
+            <Text style={[styles.attendanceQuickText, urduTextStyle]}>
+              {t('attendance.title')}
+            </Text>
+          </TouchableOpacity>
+          {canEdit && (
+            <Button
+              title={t('students.addStudent')}
+              icon="add"
+              onPress={handleOpenAddModal}
+              style={styles.addBtn}
+            />
+          )}
+        </View>
       </View>
 
       {/* Search Bar */}
@@ -470,6 +482,25 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   countPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  attendanceQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 9,
+    borderRadius: radius.md,
+  },
+  attendanceQuickText: {
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
     color: colors.primaryDark,

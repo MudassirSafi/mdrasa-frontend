@@ -15,6 +15,7 @@ export const EXPENSE_CATEGORIES = [
   'Maintenance & Repairs',
   'Food & Ration',
   'Books & Supplies',
+  'Previous Qarza / Debt',
   'Other',
 ] as const;
 

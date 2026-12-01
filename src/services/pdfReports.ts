@@ -254,7 +254,7 @@ export async function exportMonthlyFinancePdf(params: {
       <div class="stats-row">
         <div class="stat-box">
           <div class="stat-label">${esc(i18n.t('finance.openingBalance'))}</div>
-          <div class="stat-val primary">${fmtMoney(params.openingBalance, currency)}</div>
+          <div class="stat-val ${params.openingBalance < 0 ? 'red' : 'primary'}">${fmtMoney(params.openingBalance, currency)}</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">${esc(i18n.t('reports.totalIncome'))}</div>
@@ -265,8 +265,10 @@ export async function exportMonthlyFinancePdf(params: {
           <div class="stat-val red">${fmtMoney(params.totalExpense, currency, '-')}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">${esc(i18n.t('finance.closingBalance'))}</div>
-          <div class="stat-val primary">${fmtMoney(closing, currency)}</div>
+          <div class="stat-label">${esc(
+            closing < 0 ? i18n.t('finance.balanceInQarza') : i18n.t('finance.closingBalance')
+          )}</div>
+          <div class="stat-val ${closing < 0 ? 'red' : 'primary'}">${fmtMoney(closing, currency)}</div>
         </div>
       </div>
 
@@ -604,7 +606,7 @@ export async function exportYearlyFinancePdf(params: {
       <div class="stats-row">
         <div class="stat-box">
           <div class="stat-label">${esc(i18n.t('finance.openingBalance'))}</div>
-          <div class="stat-val primary">${fmtMoney(params.openingBalance, currency)}</div>
+          <div class="stat-val ${params.openingBalance < 0 ? 'red' : 'primary'}">${fmtMoney(params.openingBalance, currency)}</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">${esc(i18n.t('reports.totalIncome'))}</div>
@@ -615,8 +617,10 @@ export async function exportYearlyFinancePdf(params: {
           <div class="stat-val red">${fmtMoney(params.totalExpense, currency, '-')}</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">${esc(i18n.t('finance.closingBalance'))}</div>
-          <div class="stat-val primary">${fmtMoney(closing, currency)}</div>
+          <div class="stat-label">${esc(
+            closing < 0 ? i18n.t('finance.balanceInQarza') : i18n.t('finance.closingBalance')
+          )}</div>
+          <div class="stat-val ${closing < 0 ? 'red' : 'primary'}">${fmtMoney(closing, currency)}</div>
         </div>
       </div>
 

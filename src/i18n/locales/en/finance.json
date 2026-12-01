@@ -25,7 +25,11 @@
   "addExpense": "Add Expense",
   "paySalary": "Pay Salary",
   "openingBalance": "Opening Balance",
-  "closingBalance": "Available Balance",
+  "closingBalance": "Closing Balance",
+  "balanceInQarza": "Balance in Qarza (Deficit)",
+  "qarzaBadge": "Qarza / Deficit",
+  "deficitWarning": "Exceeds available balance ({{current}}). New balance will be in Qarza: {{projected}}",
+  "alreadyDeficitWarning": "Balance is already in Qarza ({{current}}). Updated Qarza balance: {{projected}}",
   "netSavings": "Net Month Cashflow",
   "allTransactions": "All Entries",
   "salaryMonth": "Salary Month",
@@ -62,6 +66,7 @@
     "Maintenance & Repairs": "Maintenance & Repairs",
     "Food & Ration": "Food & Ration",
     "Books & Supplies": "Books & Supplies",
+    "Previous Qarza / Debt": "Previous Qarza / Debt",
     "Other": "Other"
   }
 }

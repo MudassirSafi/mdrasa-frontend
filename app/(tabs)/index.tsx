@@ -182,17 +182,30 @@ export default function DashboardScreen() {
       )}
 
       {/* Hero Balance Card */}
-      <View style={[styles.heroCard, shadows.md]}>
+      <View style={[styles.heroCard, balance < 0 && styles.heroCardDeficit, shadows.md]}>
         <View style={styles.heroTopRow}>
           <View style={styles.heroTitleBlock}>
             {madrasaName ? (
-              <Text style={[styles.madrasaLabel, { textAlign }]} numberOfLines={1}>
+              <Text
+                style={[styles.madrasaLabel, balance < 0 && styles.madrasaLabelDeficit, { textAlign }]}
+                numberOfLines={1}
+              >
                 {madrasaName}
               </Text>
             ) : null}
-            <Text style={[styles.heroLabel, { textAlign }, urduTextStyle]}>
-              {t('dashboard.availableBalance')}
-            </Text>
+            <View style={styles.heroLabelRow}>
+              <Text
+                style={[styles.heroLabel, balance < 0 && styles.heroLabelDeficit, { textAlign }, urduTextStyle]}
+              >
+                {balance < 0 ? t('dashboard.balanceInQarza') : t('dashboard.availableBalance')}
+              </Text>
+              {balance < 0 && (
+                <View style={styles.qarzaPill}>
+                  <Ionicons name="alert-circle" size={12} color="#FEE2E2" />
+                  <Text style={styles.qarzaPillText}>{t('dashboard.qarzaBadge')}</Text>
+                </View>
+              )}
+            </View>
           </View>
           <TouchableOpacity
             style={styles.syncPill}
@@ -445,6 +458,9 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     marginBottom: spacing.lg,
   },
+  heroCardDeficit: {
+    backgroundColor: '#991B1B',
+  },
   heroTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -454,15 +470,42 @@ const styles = StyleSheet.create({
   heroTitleBlock: {
     flex: 1,
   },
+  heroLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   madrasaLabel: {
     fontSize: typography.sizes.xs,
     color: colors.primaryLight,
     fontWeight: typography.weights.semibold,
     marginBottom: 2,
   },
+  madrasaLabelDeficit: {
+    color: '#FECACA',
+  },
   heroLabel: {
     fontSize: typography.sizes.sm,
     color: colors.primaryLight,
+  },
+  heroLabelDeficit: {
+    color: '#FEE2E2',
+  },
+  qarzaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  qarzaPillText: {
+    fontSize: 10,
+    fontWeight: typography.weights.bold,
+    color: '#FEE2E2',
+    letterSpacing: 0.4,
   },
   syncPill: {
     flexDirection: 'row',

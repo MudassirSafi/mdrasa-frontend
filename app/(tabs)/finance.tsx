@@ -395,18 +395,45 @@ export default function FinanceScreen() {
 
       {/* High-Integrity Balance Card */}
       <View style={styles.summaryContainer}>
-        <Card style={styles.balanceCard} elevation="md">
+        <Card
+          style={[
+            styles.balanceCard,
+            monthTotals.closingBalance < 0 && styles.balanceCardDeficit,
+          ]}
+          elevation="md"
+        >
           <View style={styles.balanceHeader}>
-            <View>
-              <Text style={[styles.balanceLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.closingBalance')}
-              </Text>
+            <View style={{ flex: 1 }}>
+              <View style={styles.balanceLabelRow}>
+                <Text
+                  style={[
+                    styles.balanceLabel,
+                    monthTotals.closingBalance < 0 && styles.balanceLabelDeficit,
+                    { textAlign },
+                    urduTextStyle,
+                  ]}
+                >
+                  {monthTotals.closingBalance < 0
+                    ? t('finance.balanceInQarza')
+                    : t('finance.closingBalance')}
+                </Text>
+                {monthTotals.closingBalance < 0 && (
+                  <View style={styles.qarzaPill}>
+                    <Ionicons name="alert-circle" size={12} color="#FEE2E2" />
+                    <Text style={styles.qarzaPillText}>{t('finance.qarzaBadge')}</Text>
+                  </View>
+                )}
+              </View>
               <Text style={[styles.balanceValue, { textAlign }]}>
-                {formatCurrency(overallBalance, currency)}
+                {formatCurrency(monthTotals.closingBalance, currency)}
               </Text>
             </View>
             <View style={styles.shieldWrap}>
-              <Ionicons name="shield-checkmark" size={24} color={colors.primaryLight} />
+              <Ionicons
+                name={monthTotals.closingBalance < 0 ? 'warning' : 'shield-checkmark'}
+                size={24}
+                color={monthTotals.closingBalance < 0 ? '#FEE2E2' : colors.primaryLight}
+              />
             </View>
           </View>
 
@@ -415,7 +442,13 @@ export default function FinanceScreen() {
               <Text style={[styles.breakdownLabel, { textAlign }]}>
                 {t('finance.openingBalance')}
               </Text>
-              <Text style={[styles.breakdownVal, { textAlign }]}>
+              <Text
+                style={[
+                  styles.breakdownVal,
+                  monthTotals.openingBalance < 0 && { color: '#FCA5A5' },
+                  { textAlign },
+                ]}
+              >
                 {formatCurrency(monthTotals.openingBalance, currency)}
               </Text>
             </View>
@@ -746,6 +779,23 @@ export default function FinanceScreen() {
                 placeholder="0"
               />
 
+              {expenseForm.amount > 0 && overallBalance - expenseForm.amount < 0 && (
+                <View style={styles.deficitNotice}>
+                  <Ionicons name="alert-circle" size={18} color="#B91C1C" />
+                  <Text style={[styles.deficitNoticeText, { textAlign }, urduTextStyle]}>
+                    {overallBalance < 0
+                      ? t('finance.alreadyDeficitWarning', {
+                          current: formatCurrency(overallBalance, currency),
+                          projected: formatCurrency(overallBalance - expenseForm.amount, currency),
+                        })
+                      : t('finance.deficitWarning', {
+                          current: formatCurrency(overallBalance, currency),
+                          projected: formatCurrency(overallBalance - expenseForm.amount, currency),
+                        })}
+                  </Text>
+                </View>
+              )}
+
               <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
                 {t('finance.category')}
               </Text>
@@ -900,6 +950,23 @@ export default function FinanceScreen() {
                 error={errors.amount}
               />
 
+              {salaryForm.amount > 0 && overallBalance - salaryForm.amount < 0 && (
+                <View style={styles.deficitNotice}>
+                  <Ionicons name="alert-circle" size={18} color="#B91C1C" />
+                  <Text style={[styles.deficitNoticeText, { textAlign }, urduTextStyle]}>
+                    {overallBalance < 0
+                      ? t('finance.alreadyDeficitWarning', {
+                          current: formatCurrency(overallBalance, currency),
+                          projected: formatCurrency(overallBalance - salaryForm.amount, currency),
+                        })
+                      : t('finance.deficitWarning', {
+                          current: formatCurrency(overallBalance, currency),
+                          projected: formatCurrency(overallBalance - salaryForm.amount, currency),
+                        })}
+                  </Text>
+                </View>
+              )}
+
               <Input
                 label={t('finance.date')}
                 value={salaryForm.date}
@@ -1048,15 +1115,61 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primaryDark,
   },
+  balanceCardDeficit: {
+    backgroundColor: '#991B1B',
+    borderColor: '#7F1D1D',
+  },
   balanceHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  balanceLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   balanceLabel: {
     fontSize: typography.sizes.sm,
     color: colors.primaryLight,
+  },
+  balanceLabelDeficit: {
+    color: '#FEE2E2',
+  },
+  qarzaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  qarzaPillText: {
+    fontSize: 10,
+    fontWeight: typography.weights.bold,
+    color: '#FEE2E2',
+  },
+  deficitNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  deficitNoticeText: {
+    flex: 1,
+    fontSize: typography.sizes.xs + 1,
+    fontWeight: typography.weights.semibold,
+    color: '#991B1B',
   },
   balanceValue: {
     fontSize: 28,

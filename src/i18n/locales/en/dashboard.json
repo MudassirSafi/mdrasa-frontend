@@ -1,6 +1,8 @@
 {
   "title": "Madrasa Overview",
   "availableBalance": "Available Balance",
+  "balanceInQarza": "Balance in Qarza (Deficit)",
+  "qarzaBadge": "QARZA",
   "monthlyIncome": "This Month's Income",
   "monthlyExpense": "This Month's Expense",
   "totalStudents": "Active Students",

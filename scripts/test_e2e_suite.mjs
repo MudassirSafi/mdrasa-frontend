@@ -201,6 +201,19 @@ const inc = 25000 + 15000;
 const exp = 20000 + 5000;
 assertTest('Suite 3', '3.4 Closing = Opening + Income - Expense (65,000)', opening + inc - exp === 65000);
 
+// Negative balance / Qarza (Deficit) check: 50,000 available - 60,000 expense = -10,000
+const qarzaClosing = 50000 - 60000;
+const financeScreenSrc = fs.readFileSync(path.join(frontendDir, 'app/(tabs)/finance.tsx'), 'utf8');
+const dashboardScreenSrc = fs.readFileSync(path.join(frontendDir, 'app/(tabs)/index.tsx'), 'utf8');
+assertTest(
+  'Suite 3',
+  '3.5 Deficit / Qarza negative balance math (-10,000) & UI indicators present',
+  qarzaClosing === -10000 &&
+    financeScreenSrc.includes('balanceCardDeficit') &&
+    financeScreenSrc.includes('deficitWarning') &&
+    dashboardScreenSrc.includes('heroCardDeficit')
+);
+
 // ========================================================================
 // SUITE 4: PRODUCTION OFFLINE-FIRST SYNC ENGINE
 // ========================================================================

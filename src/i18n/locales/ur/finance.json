@@ -26,6 +26,10 @@
   "paySalary": "تنخواہ ادا کریں",
   "openingBalance": "پچھلا بیلنس",
   "closingBalance": "موجودہ بیلنس",
+  "balanceInQarza": "قرضہ / خسارہ بیلنس",
+  "qarzaBadge": "قرضہ / خسارہ",
+  "deficitWarning": "موجودہ بیلنس ({{current}}) سے زائد خرچ — نیا بیلنس قرضہ میں جائے گا: {{projected}}",
+  "alreadyDeficitWarning": "بیلنس پہلے سے قرضہ ({{current}}) میں ہے — نیا قرضہ بیلنس: {{projected}}",
   "netSavings": "ماہانہ بچت / خسارہ",
   "allTransactions": "تمام اندراجات",
   "salaryMonth": "تنخواہ کا مہینہ",
@@ -62,6 +66,7 @@
     "Maintenance & Repairs": "مرمت و دیکھ بھال",
     "Food & Ration": "راشن و خوراک",
     "Books & Supplies": "کتابیں و سامان",
+    "Previous Qarza / Debt": "سابقہ قرضہ",
     "Other": "دیگر"
   }
 }

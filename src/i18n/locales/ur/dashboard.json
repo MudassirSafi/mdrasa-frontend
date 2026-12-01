@@ -1,6 +1,8 @@
 {
   "title": "مدرسہ کا جائزہ",
   "availableBalance": "موجودہ بیلنس",
+  "balanceInQarza": "قرضہ / خسارہ بیلنس",
+  "qarzaBadge": "قرضہ",
   "monthlyIncome": "رواں ماہ کی آمدنی",
   "monthlyExpense": "رواں ماہ کے اخراجات",
   "totalStudents": "فعال طلبہ",

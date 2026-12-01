@@ -431,6 +431,40 @@ export default function ReportsScreen() {
             size="md"
           />
         </View>
+
+        <View
+          style={[
+            styles.netCashflowRow,
+            {
+              marginTop: spacing.sm,
+              paddingTop: spacing.sm,
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <View>
+            <Text style={[styles.netLabel, { textAlign }, urduTextStyle]}>
+              {openingBalance + netCashflow < 0
+                ? t('finance.balanceInQarza')
+                : t('finance.closingBalance')}
+            </Text>
+            <Text
+              style={[
+                styles.netValue,
+                {
+                  color: openingBalance + netCashflow < 0 ? colors.error : colors.primary,
+                  textAlign,
+                },
+              ]}
+            >
+              {formatCurrency(openingBalance + netCashflow, currency)}
+            </Text>
+          </View>
+          {openingBalance + netCashflow < 0 && (
+            <Badge label={t('finance.qarzaBadge')} variant="error" size="md" />
+          )}
+        </View>
       </Card>
 
       {/* 12-Month Breakdown (Yearly Mode Only — tap any month to drill down) */}

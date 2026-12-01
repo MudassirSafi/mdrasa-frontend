@@ -7,9 +7,11 @@ import i18n, { initPersistedLanguage } from '../src/i18n';
 import { getDatabase } from '../src/database/connection';
 import { AuthProvider, useAuth } from '../src/features/auth/auth.context';
 import { SyncProvider } from '../src/sync/sync.context';
+import { AppConfigProvider } from '../src/services/appConfig.context';
+import { MaintenanceGate, LocationGate } from '../src/components/AppGates';
 
 function AuthNavigationGate() {
-  const { isAuthenticated, isOfflineMode, isLoading } = useAuth();
+  const { isAuthenticated, isOfflineMode, isLoading, user, madrasaId } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -26,16 +28,24 @@ function AuthNavigationGate() {
     }
   }, [isAuthenticated, isOfflineMode, isLoading, segments, router]);
 
+  const inLoginScreen = segments[0] === 'login';
+
   return (
-    <>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: 'fade',
-        }}
-      />
-    </>
+    <MaintenanceGate>
+      <LocationGate
+        enabled={!isLoading && isAuthenticated && !inLoginScreen}
+        uid={user?.uid}
+        madrasaId={madrasaId}
+      >
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'fade',
+          }}
+        />
+      </LocationGate>
+    </MaintenanceGate>
   );
 }
 
@@ -63,11 +73,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <I18nextProvider i18n={i18n}>
-        <AuthProvider>
-          <SyncProvider>
-            <AuthNavigationGate />
-          </SyncProvider>
-        </AuthProvider>
+        <AppConfigProvider>
+          <AuthProvider>
+            <SyncProvider>
+              <AuthNavigationGate />
+            </SyncProvider>
+          </AuthProvider>
+        </AppConfigProvider>
       </I18nextProvider>
     </SafeAreaProvider>
   );

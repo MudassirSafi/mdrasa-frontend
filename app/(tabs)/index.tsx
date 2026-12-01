@@ -21,6 +21,7 @@ import {
 } from '../../src/repositories';
 import type { RecentActivityItem } from '../../src/repositories/transaction.repository';
 import { formatCurrency, useRTL } from '../../src/i18n';
+import { useAppConfig } from '../../src/services/appConfig.context';
 
 function StatCard({
   title,
@@ -85,10 +86,15 @@ function QuickActionTile({
 
 export default function DashboardScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { textAlign, urduTextStyle } = useRTL();
   const { madrasaId, isOfflineMode } = useAuth();
   const { stats, triggerSync } = useSyncContext();
+  const { config: appConfig } = useAppConfig();
+  const announcementText =
+    i18n.language === 'ur'
+      ? appConfig.announcementUr || appConfig.announcementEn
+      : appConfig.announcementEn || appConfig.announcementUr;
 
   const [currency, setCurrency] = useState('Rs');
   const [madrasaName, setMadrasaName] = useState('');
@@ -158,6 +164,16 @@ export default function DashboardScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
       }
     >
+      {/* Global Super Admin Announcement Banner */}
+      {announcementText ? (
+        <View style={styles.infoBanner}>
+          <Ionicons name="megaphone-outline" size={16} color={colors.primary} />
+          <Text style={[styles.infoBannerText, { color: colors.primaryDark, textAlign }, urduTextStyle]}>
+            {announcementText}
+          </Text>
+        </View>
+      ) : null}
+
       {/* Sync / Offline Banners */}
       {!stats.isOnline && (
         <View style={styles.offlineBanner}>

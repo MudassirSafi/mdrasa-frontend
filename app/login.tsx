@@ -10,6 +10,7 @@ import {
   Keyboard,
   Platform,
   TextInput,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +26,7 @@ import {
   mapFirebaseAuthError,
 } from '../src/features/auth/auth.schema';
 import { changeLanguage, translateValidationMessage, useRTL } from '../src/i18n';
+import { useAppConfig, formatWhatsAppUrl } from '../src/services/appConfig.context';
 import type { AppLanguage } from '../src/database/schema';
 
 export default function LoginScreen() {
@@ -41,8 +43,11 @@ export default function LoginScreen() {
     continueOffline,
     isFirebaseAvailable,
   } = useAuth();
+  const { config: appConfig } = useAppConfig();
+  const supportPhone = appConfig.supportWhatsApp || '03319613655';
 
   const [mode, setMode] = useState<'SIGN_IN' | 'SIGN_UP'>('SIGN_IN');
+  const signupsClosed = mode === 'SIGN_UP' && !appConfig.allowNewSignups;
   const [name, setName] = useState('');
   const [madrasaName, setMadrasaName] = useState('');
   const [email, setEmail] = useState('');
@@ -295,6 +300,50 @@ export default function LoginScreen() {
             </View>
           )}
 
+          {/* Registrations Closed Card (when Super Admin disables Allow New Registrations) */}
+          {signupsClosed ? (
+            <View style={styles.closedBox}>
+              <View style={styles.closedIconWrap}>
+                <Ionicons name="logo-whatsapp" size={30} color="#16A34A" />
+              </View>
+              <Text style={[styles.closedTitle, urduTextStyle]}>
+                {t('auth.registrationsClosedTitle')}
+              </Text>
+              <Text style={[styles.closedDesc, urduTextStyle]}>
+                {t('auth.registrationsClosedDesc', { phone: supportPhone })}
+              </Text>
+
+              <TouchableOpacity
+                style={styles.whatsappCta}
+                onPress={() =>
+                  Linking.openURL(
+                    formatWhatsAppUrl(
+                      supportPhone,
+                      'Assalam-o-Alaikum, I want to register my Madrasa in Madrasa Manager App.'
+                    )
+                  )
+                }
+                activeOpacity={0.85}
+              >
+                <Ionicons name="logo-whatsapp" size={18} color={colors.textInverse} />
+                <Text style={[styles.whatsappCtaText, urduTextStyle]}>
+                  {t('auth.contactWhatsApp', { phone: supportPhone })}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.callCta}
+                onPress={() => Linking.openURL(`tel:${supportPhone}`)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="call-outline" size={16} color={colors.primary} />
+                <Text style={[styles.callCtaText, urduTextStyle]}>
+                  {t('auth.callSupport', { phone: supportPhone })}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
           {/* Friendly Inline Auth Error Banner */}
           {authErrorBanner && (
             <View style={styles.errorBanner}>
@@ -481,6 +530,8 @@ export default function LoginScreen() {
               style={styles.submitBtn}
             />
           )}
+            </>
+          )}
 
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
@@ -627,6 +678,66 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.xs,
     color: colors.error,
     fontWeight: typography.weights.medium,
+  },
+  closedBox: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  closedIconWrap: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  closedTitle: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    textAlign: 'center',
+    marginBottom: spacing.xs,
+  },
+  closedDesc: {
+    fontSize: typography.sizes.sm,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 21,
+    marginBottom: spacing.lg,
+  },
+  whatsappCta: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#16A34A',
+    paddingVertical: 13,
+    borderRadius: radius.md,
+  },
+  whatsappCtaText: {
+    fontSize: typography.sizes.sm + 1,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+  },
+  callCta: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: spacing.sm,
+    paddingVertical: 11,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
+  },
+  callCtaText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    color: colors.primaryDark,
   },
   fieldWrap: {
     marginBottom: spacing.md,

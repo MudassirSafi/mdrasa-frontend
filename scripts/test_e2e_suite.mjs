@@ -61,6 +61,7 @@ const localeModules = [
   'settings.json',
   'validation.json',
   'attendance.json',
+  'qarza.json',
 ];
 
 for (const file of localeModules) {
@@ -121,12 +122,14 @@ console.log('\n--- SUITE 2: Database Migrations & Repository Hardening ---');
 const migrationsSrc = fs.readFileSync(path.join(frontendDir, 'src/database/migrations.ts'), 'utf8');
 assertTest(
   'Suite 2',
-  '2.1 Non-destructive Migration v4 with conflict_log, audit_events & 3-session student_attendance',
-  migrationsSrc.includes('CURRENT_DB_VERSION = 4') &&
+  '2.1 Non-destructive Migration v5 with conflict_log, audit_events, 3-session attendance & Qarza tables',
+  migrationsSrc.includes('CURRENT_DB_VERSION = 5') &&
     migrationsSrc.includes('addColumnIfMissing') &&
     migrationsSrc.includes('CREATE TABLE IF NOT EXISTS conflict_log') &&
     migrationsSrc.includes('CREATE TABLE IF NOT EXISTS audit_events') &&
     migrationsSrc.includes('CREATE TABLE IF NOT EXISTS student_attendance') &&
+    migrationsSrc.includes('CREATE TABLE IF NOT EXISTS qarza') &&
+    migrationsSrc.includes('CREATE TABLE IF NOT EXISTS qarza_repayments') &&
     migrationsSrc.includes('attendanceSessions')
 );
 

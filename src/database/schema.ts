@@ -3,6 +3,7 @@ export type UserRole = 'Admin' | 'Staff' | 'Viewer';
 export type AppLanguage = 'en' | 'ur';
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LEAVE';
 export type AttendanceSession = 'MORNING' | 'DAY' | 'NIGHT';
+export type QarzaStatus = 'OPEN' | 'PARTIAL' | 'SETTLED';
 
 export interface MadrasaModel {
   id: string;
@@ -148,7 +149,43 @@ export type SyncEntityType =
   | 'expenses'
   | 'madrasa'
   | 'audit_events'
-  | 'student_attendance';
+  | 'student_attendance'
+  | 'qarza'
+  | 'qarza_repayments';
+
+export interface QarzaModel {
+  id: string;
+  madrasaId: string;
+  lenderName: string;
+  lenderPhone?: string;
+  amount: number;
+  paidAmount: number;
+  purpose: string;
+  date: string; // YYYY-MM-DD
+  dueDate?: string;
+  status: QarzaStatus;
+  note?: string;
+  version?: number;
+  deletedAt?: string | null;
+  updatedBy?: string;
+  syncStatus: SyncStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QarzaRepaymentModel {
+  id: string;
+  madrasaId: string;
+  qarzaId: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  paymentMethod?: 'CASH' | 'BANK_TRANSFER' | 'EASYPAISA_JAZZCASH' | 'CHEQUE';
+  note?: string;
+  createdBy: string;
+  syncStatus: SyncStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface StudentAttendanceModel {
   id: string;

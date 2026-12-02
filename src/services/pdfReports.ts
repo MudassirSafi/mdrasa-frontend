@@ -5,6 +5,7 @@ import type {
   ExpenseModel,
   IncomeModel,
   MadrasaModel,
+  QarzaModel,
   StudentModel,
 } from '../database/schema';
 import type { StudentAttendanceSummary } from '../repositories/attendance.repository';
@@ -741,4 +742,104 @@ export async function exportAttendanceSummaryPdf(params: {
   `;
 
   await generateAndSharePdf(html, `${madrasaName} - Attendance (${params.periodLabel})`);
+}
+
+export async function exportQarzaPdf(params: {
+  madrasa: MadrasaModel | null;
+  items: QarzaModel[];
+}): Promise<void> {
+  const isRTL = i18n.language === 'ur';
+  const currency = params.madrasa?.currency || 'Rs';
+  const madrasaName = params.madrasa?.name || i18n.t('common.appName');
+  const nowStr = new Date().toLocaleDateString();
+
+  const totalBorrowed = params.items.reduce((s, q) => s + q.amount, 0);
+  const totalReturned = params.items.reduce((s, q) => s + q.paidAmount, 0);
+  const totalRemaining = Math.max(0, totalBorrowed - totalReturned);
+
+  const rowsHtml = params.items
+    .map((q, idx) => {
+      const rem = Math.max(0, q.amount - q.paidAmount);
+      const pillCls =
+        q.status === 'SETTLED' ? 'pill-green' : q.status === 'PARTIAL' ? 'pill-gray' : 'pill-red';
+      const statusLabel =
+        q.status === 'SETTLED'
+          ? i18n.t('qarza.statusSettled')
+          : q.status === 'PARTIAL'
+          ? i18n.t('qarza.statusPartial')
+          : i18n.t('qarza.statusOpen');
+      return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${esc(q.lenderName)}</strong>${q.lenderPhone ? `<br/><span style="color:#64748B;font-size:10px;" dir="ltr">${esc(q.lenderPhone)}</span>` : ''}</td>
+        <td>${esc(q.purpose)}</td>
+        <td dir="ltr">${esc(q.date)}</td>
+        <td class="num">${fmtMoney(q.amount, currency)}</td>
+        <td class="num green">${fmtMoney(q.paidAmount, currency)}</td>
+        <td class="num ${rem > 0 ? 'red' : 'green'}">${fmtMoney(rem, currency)}</td>
+        <td><span class="pill ${pillCls}">${esc(statusLabel)}</span></td>
+      </tr>`;
+    })
+    .join('');
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8" />${baseStyles(isRTL)}</head>
+    <body>
+      <div class="header">
+        <div>
+          <h1 class="brand-name">${esc(madrasaName)}</h1>
+          <div class="brand-meta">${esc(params.madrasa?.address || '')}</div>
+        </div>
+        <div class="report-badge">${esc(i18n.t('qarza.pdfTitle'))}</div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('qarza.totalBorrowed'))}</div>
+          <div class="stat-val primary">${fmtMoney(totalBorrowed, currency)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('qarza.totalReturned'))}</div>
+          <div class="stat-val green">${fmtMoney(totalReturned, currency)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">${esc(i18n.t('qarza.remainingQarza'))}</div>
+          <div class="stat-val ${totalRemaining > 0 ? 'red' : 'green'}">${fmtMoney(totalRemaining, currency)}</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>${esc(i18n.t('qarza.lenderName'))}</th>
+            <th>${esc(i18n.t('qarza.purpose'))}</th>
+            <th>${esc(i18n.t('qarza.date'))}</th>
+            <th class="num">${esc(i18n.t('qarza.amount'))}</th>
+            <th class="num">${esc(i18n.t('qarza.returned'))}</th>
+            <th class="num">${esc(i18n.t('qarza.remaining'))}</th>
+            <th>${esc(i18n.t('common.status'))}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            rowsHtml ||
+            `<tr><td colspan="8" style="text-align:center;color:#94A3B8;">${esc(
+              i18n.t('qarza.emptyTitle')
+            )}</td></tr>`
+          }
+        </tbody>
+      </table>
+
+      <div class="footer">
+        <span>${esc(madrasaName)}</span>
+        <span>${esc(i18n.t('reports.generatedOn'))}: ${esc(nowStr)}</span>
+      </div>
+    </body>
+    </html>
+  `;
+
+  await generateAndSharePdf(html, `${madrasaName} - Qarza Statement`);
 }

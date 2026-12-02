@@ -58,6 +58,7 @@
     "Sadaqah": "Sadaqah",
     "Student Fees": "Student Fees",
     "Sponsor Payment": "Sponsor Payment",
+    "Qarza / Loan": "Qarza / Loan",
     "Other": "Other"
   },
   "expenseCategories": {
@@ -67,6 +68,7 @@
     "Food & Ration": "Food & Ration",
     "Books & Supplies": "Books & Supplies",
     "Previous Qarza / Debt": "Previous Qarza / Debt",
+    "Qarza Repayment": "Qarza Repayment",
     "Other": "Other"
   }
 }

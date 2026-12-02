@@ -6,6 +6,7 @@ export const INCOME_CATEGORIES = [
   'Sadaqah',
   'Student Fees',
   'Sponsor Payment',
+  'Qarza / Loan',
   'Other',
 ] as const;
 
@@ -16,6 +17,7 @@ export const EXPENSE_CATEGORIES = [
   'Food & Ration',
   'Books & Supplies',
   'Previous Qarza / Debt',
+  'Qarza Repayment',
   'Other',
 ] as const;
 

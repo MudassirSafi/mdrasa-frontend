@@ -356,14 +356,26 @@ export default function FinanceScreen() {
       {/* Top Header */}
       <View style={styles.topBar}>
         <Text style={[styles.screenTitle, urduTextStyle]}>{t('finance.title')}</Text>
-        <TouchableOpacity
-          style={styles.reportsIconBtn}
-          onPress={() => router.push('/reports')}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="bar-chart-outline" size={18} color={colors.primary} />
-          <Text style={styles.reportsIconBtnText}>{t('reports.monthlySummary')}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <TouchableOpacity
+            style={[styles.reportsIconBtn, { backgroundColor: colors.errorLight }]}
+            onPress={() => router.push('/qarza')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="swap-horizontal" size={16} color={colors.error} />
+            <Text style={[styles.reportsIconBtnText, { color: colors.error }]}>
+              {t('dashboard.qarza')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.reportsIconBtn}
+            onPress={() => router.push('/reports')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="bar-chart-outline" size={18} color={colors.primary} />
+            <Text style={styles.reportsIconBtnText}>{t('reports.monthlySummary')}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Period Switcher [ Monthly ] [ Yearly ] + Navigator */}

@@ -345,6 +345,12 @@ export default function DashboardScreen() {
           onPress={() => router.push('/sponsors')}
         />
         <QuickActionTile
+          label={t('dashboard.qarza')}
+          icon="swap-horizontal"
+          color="#B91C1C"
+          onPress={() => router.push('/qarza')}
+        />
+        <QuickActionTile
           label={t('dashboard.reports')}
           icon="bar-chart"
           color={colors.warning}

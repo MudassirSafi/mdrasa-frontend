@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_DB_VERSION = 4;
+export const CURRENT_DB_VERSION = 5;
 
 async function addColumnIfMissing(
   db: SQLiteDatabase,
@@ -378,6 +378,55 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.runAsync(
         'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
         4,
+        new Date().toISOString()
+      );
+    });
+  }
+
+  // Non-destructive Migration v5: Optional Qarza (Borrow & Repayment) Ledger
+  if (currentVersion < 5) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS qarza (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          lenderName TEXT NOT NULL,
+          lenderPhone TEXT,
+          amount REAL NOT NULL CHECK(amount > 0),
+          paidAmount REAL NOT NULL DEFAULT 0 CHECK(paidAmount >= 0),
+          purpose TEXT NOT NULL,
+          date TEXT NOT NULL,
+          dueDate TEXT,
+          status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN', 'PARTIAL', 'SETTLED')),
+          note TEXT,
+          version INTEGER NOT NULL DEFAULT 1,
+          deletedAt TEXT,
+          updatedBy TEXT,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_qarza_madrasa_status ON qarza(madrasaId, status, deletedAt);
+
+        CREATE TABLE IF NOT EXISTS qarza_repayments (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          qarzaId TEXT NOT NULL,
+          amount REAL NOT NULL CHECK(amount > 0),
+          date TEXT NOT NULL,
+          paymentMethod TEXT DEFAULT 'CASH',
+          note TEXT,
+          createdBy TEXT NOT NULL,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_qarza_repayments_qarza ON qarza_repayments(madrasaId, qarzaId, date);
+      `);
+
+      await db.runAsync(
+        'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
+        5,
         new Date().toISOString()
       );
     });

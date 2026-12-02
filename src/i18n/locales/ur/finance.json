@@ -58,6 +58,7 @@
     "Sadaqah": "صدقہ",
     "Student Fees": "طلبہ فیس",
     "Sponsor Payment": "کفیل تعاون",
+    "Qarza / Loan": "قرضہ وصولی",
     "Other": "دیگر"
   },
   "expenseCategories": {
@@ -67,6 +68,7 @@
     "Food & Ration": "راشن و خوراک",
     "Books & Supplies": "کتابیں و سامان",
     "Previous Qarza / Debt": "سابقہ قرضہ",
+    "Qarza Repayment": "قرضہ کی واپسی",
     "Other": "دیگر"
   }
 }

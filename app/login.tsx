@@ -11,6 +11,7 @@ import {
   Platform,
   TextInput,
   Linking,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -255,8 +256,12 @@ export default function LoginScreen() {
 
         {/* Brand Header */}
         <View style={styles.brandBox}>
-          <View style={[styles.logoCircle, shadows.md]}>
-            <Ionicons name="book" size={32} color={colors.textInverse} />
+          <View style={[styles.logoCircle, shadows.md, { backgroundColor: '#013E45', padding: 8 }]}>
+            <Image
+              source={require('../assets/medvonizam-welcome.png')}
+              style={{ width: 52, height: 52 }}
+              resizeMode="contain"
+            />
           </View>
           <Text style={[styles.brandTitle, urduTextStyle]}>{t('auth.welcomeTitle')}</Text>
           <Text style={[styles.brandSubtitle, urduTextStyle]}>{t('auth.welcomeSubtitle')}</Text>

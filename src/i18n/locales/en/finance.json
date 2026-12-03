@@ -46,6 +46,11 @@
   "reverseDesc": "Financial records are immutable. This will create a counter-entry of {{amount}} to reverse this transaction.",
   "reverseSuccess": "Reversal entry recorded.",
   "reversalBadge": "Reversal",
+  "editTransaction": "Edit Entry",
+  "deleteTransactionTitle": "Delete Entry?",
+  "deleteTransactionDesc": "Are you sure you want to delete this {{amount}} record? Balances will be updated automatically.",
+  "updateSuccess": "Entry updated successfully.",
+  "deleteSuccess": "Entry deleted.",
   "methods": {
     "CASH": "Cash",
     "BANK_TRANSFER": "Bank Transfer",

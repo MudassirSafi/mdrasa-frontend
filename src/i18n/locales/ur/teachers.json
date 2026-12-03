@@ -1,5 +1,11 @@
 {
   "title": "اساتذہ",
+  "teacherDetail": "استاد کی تفصیل",
+  "allRoles": "تمام عہدے",
+  "salaryHistory": "تنخواہ کی ادائیگیوں کا ریکارڈ",
+  "noSalaryHistory": "ابھی تک کوئی تنخواہ درج نہیں ہوئی۔",
+  "callTeacher": "کال کریں",
+  "notFound": "استاد کا ریکارڈ نہیں ملا",
   "addTeacher": "استاد شامل کریں",
   "editTeacher": "استاد میں ترمیم",
   "name": "استاد کا نام",

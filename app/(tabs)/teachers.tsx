@@ -5,17 +5,15 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Modal,
-  ScrollView,
   Alert,
-  Linking,
   RefreshControl,
 } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
-import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
+import { colors, spacing, typography, radius, shadows } from '../../src/theme';
+import { Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
 import { madrasaRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -32,8 +30,9 @@ const ROLE_PRESETS = [
 ] as const;
 
 export default function TeachersScreen() {
+  const router = useRouter();
   const { t } = useTranslation();
-  const { textAlign, urduTextStyle } = useRTL();
+  const { textAlign, urduTextStyle, forwardChevron } = useRTL();
   const { madrasaId, user, role } = useAuth();
   const { refreshStats } = useSyncContext();
   const canEdit = role !== 'Viewer';
@@ -44,10 +43,12 @@ export default function TeachersScreen() {
   const [filteredTeachers, setFilteredTeachers] = useState<TeacherModel[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [isRoleDropdownOpen, setIsRoleDropdownOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Add Teacher Modal
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [editingTeacher, setEditingTeacher] = useState<TeacherModel | null>(null);
   const [formData, setFormData] = useState<TeacherFormData>({
     name: '',
     phone: '',
@@ -76,9 +77,11 @@ export default function TeachersScreen() {
     }
   }, [statusFilter, activeMadrasaId]);
 
-  useEffect(() => {
-    loadTeachers();
-  }, [loadTeachers]);
+  useFocusEffect(
+    useCallback(() => {
+      loadTeachers();
+    }, [loadTeachers])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -87,56 +90,40 @@ export default function TeachersScreen() {
   };
 
   useEffect(() => {
-    if (!searchQuery.trim()) {
-      setFilteredTeachers(teachers);
-    } else {
+    let list = teachers;
+    if (roleFilter !== 'ALL') {
+      list = list.filter((tch) => tch.role === roleFilter);
+    }
+    if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      setFilteredTeachers(
-        teachers.filter(
-          (tch) =>
-            tch.name.toLowerCase().includes(q) ||
-            (tch.role && tch.role.toLowerCase().includes(q)) ||
-            (tch.subject && tch.subject.toLowerCase().includes(q)) ||
-            (tch.phone && tch.phone.includes(q))
-        )
+      list = list.filter(
+        (tch) =>
+          tch.name.toLowerCase().includes(q) ||
+          (tch.role && tch.role.toLowerCase().includes(q)) ||
+          (tch.subject && tch.subject.toLowerCase().includes(q)) ||
+          (tch.phone && tch.phone.includes(q))
       );
     }
-  }, [searchQuery, teachers]);
+    setFilteredTeachers(list);
+  }, [searchQuery, roleFilter, teachers]);
 
   const translateRole = (r?: string) => {
-    if (!r) return '';
+    if (!r || r === 'ALL') return t('teachers.allRoles');
     const key = `teachers.roles.${r}`;
     const res = t(key);
     return res === key ? r : res;
   };
 
   const handleOpenAddModal = () => {
-    setEditingTeacher(null);
     setFormData({
       name: '',
       phone: '',
-      role: 'Quran Teacher',
+      role: roleFilter !== 'ALL' ? roleFilter : 'Quran Teacher',
       subject: '',
       salary: 0,
       joiningDate: new Date().toISOString().split('T')[0],
       status: 'ACTIVE',
       notes: '',
-    });
-    setErrors({});
-    setIsModalVisible(true);
-  };
-
-  const handleOpenEditModal = (teacher: TeacherModel) => {
-    setEditingTeacher(teacher);
-    setFormData({
-      name: teacher.name,
-      phone: teacher.phone || '',
-      role: teacher.role || 'Quran Teacher',
-      subject: teacher.subject || '',
-      salary: teacher.salary || 0,
-      joiningDate: teacher.joiningDate || new Date().toISOString().split('T')[0],
-      status: teacher.status,
-      notes: teacher.notes || '',
     });
     setErrors({});
     setIsModalVisible(true);
@@ -158,42 +145,23 @@ export default function TeachersScreen() {
     setIsSubmitting(true);
     try {
       const now = new Date().toISOString();
-
-      if (editingTeacher) {
-        const updated: TeacherModel = {
-          ...editingTeacher,
-          name: formData.name.trim(),
-          phone: formData.phone?.trim() || undefined,
-          role: formData.role,
-          subject: formData.subject?.trim() || undefined,
-          salary: Number(formData.salary) || 0,
-          joiningDate: formData.joiningDate || undefined,
-          status: formData.status,
-          notes: formData.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          updatedAt: now,
-        };
-        await teacherRepository.updateTeacher(updated);
-      } else {
-        const newTeacher: TeacherModel = {
-          id: Crypto.randomUUID(),
-          madrasaId: activeMadrasaId,
-          name: formData.name.trim(),
-          phone: formData.phone?.trim() || undefined,
-          role: formData.role,
-          subject: formData.subject?.trim() || undefined,
-          salary: Number(formData.salary) || 0,
-          joiningDate: formData.joiningDate || undefined,
-          status: formData.status,
-          notes: formData.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          syncStatus: 'PENDING',
-          createdAt: now,
-          updatedAt: now,
-        };
-        await teacherRepository.createTeacher(newTeacher);
-      }
-
+      const newTeacher: TeacherModel = {
+        id: Crypto.randomUUID(),
+        madrasaId: activeMadrasaId,
+        name: formData.name.trim(),
+        phone: formData.phone?.trim() || undefined,
+        role: formData.role,
+        subject: formData.subject?.trim() || undefined,
+        salary: Number(formData.salary) || 0,
+        joiningDate: formData.joiningDate || undefined,
+        status: formData.status,
+        notes: formData.notes?.trim() || undefined,
+        updatedBy: user?.uid,
+        syncStatus: 'PENDING',
+        createdAt: now,
+        updatedAt: now,
+      };
+      await teacherRepository.createTeacher(newTeacher);
       setIsModalVisible(false);
       await loadTeachers();
       await refreshStats();
@@ -205,60 +173,15 @@ export default function TeachersScreen() {
     }
   };
 
-  const handleToggleStatus = async (teacher: TeacherModel) => {
-    const nextStatus = teacher.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-    const alertTitle =
-      nextStatus === 'INACTIVE'
-        ? t('teachers.deactivateConfirm')
-        : t('teachers.activateConfirm');
-
-    Alert.alert(alertTitle, teacher.name, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.save'),
-        onPress: async () => {
-          await teacherRepository.updateTeacher({
-            ...teacher,
-            status: nextStatus,
-            updatedBy: user?.uid,
-            updatedAt: new Date().toISOString(),
-          });
-          await loadTeachers();
-          await refreshStats();
-        },
-      },
-    ]);
-  };
-
-  const handleDeleteTeacher = async (teacher: TeacherModel) => {
-    Alert.alert(t('teachers.deleteConfirm'), teacher.name, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          await teacherRepository.softDelete(teacher.id, user?.uid);
-          await loadTeachers();
-          await refreshStats();
-        },
-      },
-    ]);
-  };
-
-  const getInitials = (name: string) =>
-    name
-      .split(' ')
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('');
-
   return (
     <View style={styles.container}>
       {/* Top Action Bar */}
       <View style={styles.topBar}>
         <View style={styles.titleWrap}>
           <Text style={[styles.screenTitle, urduTextStyle]}>{t('teachers.title')}</Text>
-          <Text style={styles.teacherCount}>({filteredTeachers.length})</Text>
+          <View style={styles.countPill}>
+            <Text style={styles.countPillText}>{filteredTeachers.length}</Text>
+          </View>
         </View>
         {canEdit && (
           <Button
@@ -279,32 +202,57 @@ export default function TeachersScreen() {
         />
       </View>
 
-      {/* Filter Chips */}
-      <View style={styles.filterChips}>
-        {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((filter) => (
-          <TouchableOpacity
-            key={filter}
-            style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
-            onPress={() => setStatusFilter(filter)}
-            activeOpacity={0.8}
+      {/* Filter Row: Role Dropdown + Status Chips */}
+      <View style={styles.filtersRow}>
+        <TouchableOpacity
+          style={[styles.dropdownTrigger, roleFilter !== 'ALL' && styles.dropdownTriggerActive]}
+          onPress={() => setIsRoleDropdownOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name="briefcase-outline"
+            size={15}
+            color={roleFilter !== 'ALL' ? colors.textInverse : colors.primary}
+          />
+          <Text
+            style={[styles.dropdownText, roleFilter !== 'ALL' && styles.dropdownTextActive]}
+            numberOfLines={1}
           >
-            <Text
-              style={[
-                styles.filterChipText,
-                statusFilter === filter && styles.filterChipTextActive,
-              ]}
+            {translateRole(roleFilter)}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={15}
+            color={roleFilter !== 'ALL' ? colors.textInverse : colors.textSecondary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.statusChips}>
+          {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((filter) => (
+            <TouchableOpacity
+              key={filter}
+              style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
+              onPress={() => setStatusFilter(filter)}
+              activeOpacity={0.8}
             >
-              {filter === 'ALL'
-                ? t('teachers.all')
-                : filter === 'ACTIVE'
-                ? t('teachers.active')
-                : t('teachers.inactive')}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text
+                style={[
+                  styles.filterChipText,
+                  statusFilter === filter && styles.filterChipTextActive,
+                ]}
+              >
+                {filter === 'ALL'
+                  ? t('teachers.all')
+                  : filter === 'ACTIVE'
+                  ? t('teachers.active')
+                  : t('teachers.inactive')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      {/* Teacher List */}
+      {/* Minimalistic Serial-Numbered Teacher List */}
       <FlatList
         data={filteredTeachers}
         keyExtractor={(item) => item.id}
@@ -321,214 +269,213 @@ export default function TeachersScreen() {
             onAction={canEdit ? handleOpenAddModal : undefined}
           />
         }
-        renderItem={({ item }) => (
-          <Card style={styles.teacherCard} elevation="sm">
-            <View style={styles.cardHeader}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{getInitials(item.name)}</Text>
-              </View>
+        renderItem={({ item, index }) => (
+          <TouchableOpacity
+            style={[styles.teacherRow, shadows.sm]}
+            activeOpacity={0.75}
+            onPress={() =>
+              router.push({ pathname: '/teacher-detail', params: { id: item.id } })
+            }
+          >
+            <View
+              style={[
+                styles.serialBadge,
+                item.status !== 'ACTIVE' && styles.serialBadgeInactive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.serialText,
+                  item.status !== 'ACTIVE' && styles.serialTextInactive,
+                ]}
+              >
+                {index + 1}
+              </Text>
+            </View>
 
-              <View style={styles.teacherInfo}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.teacherName, { textAlign }]} numberOfLines={1}>
-                    {item.name}
+            <View style={styles.rowBody}>
+              <Text style={[styles.teacherName, { textAlign }, urduTextStyle]} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <View style={styles.rowSubMeta}>
+                {item.role ? (
+                  <Text style={styles.roleTag} numberOfLines={1}>
+                    {translateRole(item.role)}
                   </Text>
-                  <Badge
-                    label={item.status === 'ACTIVE' ? t('teachers.active') : t('teachers.inactive')}
-                    variant={item.status === 'ACTIVE' ? 'success' : 'neutral'}
-                  />
-                </View>
-
-                <View style={styles.roleRow}>
-                  {item.role ? (
-                    <Text style={styles.roleText}>{translateRole(item.role)}</Text>
-                  ) : null}
-                  {item.subject ? (
-                    <Text style={styles.subjectText}>• {item.subject}</Text>
-                  ) : null}
-                </View>
-
-                <View style={styles.metaRow}>
-                  <View style={styles.salaryTag}>
-                    <Ionicons name="cash-outline" size={13} color={colors.primary} />
-                    <Text style={styles.salaryText}>
-                      {formatCurrency(item.salary || 0, currency)} {t('common.perMonth')}
-                    </Text>
-                  </View>
-                  {item.joiningDate ? (
-                    <Text style={styles.dateText}>{item.joiningDate}</Text>
-                  ) : null}
-                </View>
+                ) : null}
+                {item.subject ? (
+                  <Text style={styles.subjectTag} numberOfLines={1}>
+                    • {item.subject}
+                  </Text>
+                ) : null}
               </View>
             </View>
 
-            {/* Action Bar */}
-            <View style={styles.cardActions}>
-              {item.phone ? (
-                <TouchableOpacity
-                  style={styles.actionIconBtn}
-                  onPress={() => Linking.openURL(`tel:${item.phone}`)}
-                >
-                  <Ionicons name="call-outline" size={18} color={colors.primary} />
-                </TouchableOpacity>
-              ) : null}
-
-              {canEdit && (
-                <>
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleOpenEditModal(item)}
-                  >
-                    <Ionicons name="create-outline" size={18} color={colors.secondary} />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleToggleStatus(item)}
-                  >
-                    <Ionicons
-                      name={item.status === 'ACTIVE' ? 'pause-circle-outline' : 'play-circle-outline'}
-                      size={18}
-                      color={colors.warning}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => handleDeleteTeacher(item)}
-                  >
-                    <Ionicons name="trash-outline" size={18} color={colors.error} />
-                  </TouchableOpacity>
-                </>
-              )}
+            <View style={styles.rowRight}>
+              <Text style={styles.salaryBadge}>
+                {formatCurrency(item.salary || 0, currency)}
+              </Text>
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor:
+                      item.status === 'ACTIVE' ? colors.success : colors.textMuted,
+                  },
+                ]}
+              />
+              <Ionicons name={forwardChevron} size={18} color={colors.textMuted} />
             </View>
-          </Card>
+          </TouchableOpacity>
         )}
       />
 
-      {/* Add / Edit Teacher Modal */}
+      {/* Role Dropdown Modal */}
+      <FormModal
+        visible={isRoleDropdownOpen}
+        onClose={() => setIsRoleDropdownOpen(false)}
+        title={t('teachers.role')}
+      >
+        {(['ALL', ...ROLE_PRESETS] as const).map((r) => {
+          const selected = roleFilter === r;
+          return (
+            <TouchableOpacity
+              key={r}
+              style={[styles.dropdownOption, selected && styles.dropdownOptionActive]}
+              onPress={() => {
+                setRoleFilter(r);
+                setIsRoleDropdownOpen(false);
+              }}
+            >
+              <Text
+                style={[
+                  styles.dropdownOptionText,
+                  selected && styles.dropdownOptionTextActive,
+                  urduTextStyle,
+                ]}
+              >
+                {translateRole(r)}
+              </Text>
+              {selected && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
+            </TouchableOpacity>
+          );
+        })}
+      </FormModal>
+
+      {/* Add Teacher Modal */}
       <FormModal
         visible={isModalVisible}
-        title={editingTeacher ? t('teachers.editTeacher') : t('teachers.addTeacher')}
         onClose={() => setIsModalVisible(false)}
+        title={t('teachers.addTeacher')}
       >
-              <Input
-                label={t('teachers.name')}
-                value={formData.name}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, name: val }))}
-                error={errors.name}
-                placeholder={t('teachers.namePlaceholder')}
-              />
-
-              <Input
-                label={t('teachers.phone')}
-                value={formData.phone}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, phone: val }))}
-                keyboardType="phone-pad"
-                placeholder={t('teachers.phonePlaceholder')}
-              />
-
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('teachers.role')}
+        <Input
+          label={t('teachers.name')}
+          value={formData.name}
+          onChangeText={(val) => setFormData((p) => ({ ...p, name: val }))}
+          error={errors.name}
+          placeholder={t('teachers.namePlaceholder')}
+        />
+        <Input
+          label={t('teachers.phone')}
+          value={formData.phone}
+          onChangeText={(val) => setFormData((p) => ({ ...p, phone: val }))}
+          keyboardType="phone-pad"
+          placeholder={t('teachers.phonePlaceholder')}
+          forceLTR
+        />
+        <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>{t('teachers.role')}</Text>
+        <View style={styles.presetChips}>
+          {ROLE_PRESETS.map((r) => (
+            <TouchableOpacity
+              key={r}
+              style={[styles.presetChip, formData.role === r && styles.presetChipActive]}
+              onPress={() => setFormData((p) => ({ ...p, role: r }))}
+            >
+              <Text
+                style={[styles.presetChipText, formData.role === r && styles.presetChipTextActive]}
+              >
+                {translateRole(r)}
               </Text>
-              <View style={styles.presetChips}>
-                {ROLE_PRESETS.map((r) => (
-                  <TouchableOpacity
-                    key={r}
-                    style={[styles.presetChip, formData.role === r && styles.presetChipActive]}
-                    onPress={() => setFormData((prev) => ({ ...prev, role: r }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        formData.role === r && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {translateRole(r)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Input
-                label={t('teachers.subject')}
-                value={formData.subject}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, subject: val }))}
-                placeholder={t('teachers.subjectPlaceholder')}
-              />
-
-              <Input
-                label={`${t('teachers.salary')} (${currency})`}
-                value={String(formData.salary || '')}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, salary: Number(val) || 0 }))}
-                keyboardType="numeric"
-                error={errors.salary}
-                placeholder={t('teachers.salaryPlaceholder')}
-              />
-
-              <Input
-                label={t('teachers.joiningDate')}
-                value={formData.joiningDate}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, joiningDate: val }))}
-                placeholder={t('teachers.datePlaceholder')}
-                forceLTR
-              />
-
-              <Input
-                label={t('teachers.notes')}
-                value={formData.notes}
-                onChangeText={(val) => setFormData((prev) => ({ ...prev, notes: val }))}
-                placeholder={t('teachers.notesPlaceholder')}
-                multiline
-                numberOfLines={3}
-                style={styles.multilineInput}
-              />
-
-              <View style={styles.modalActions}>
-                <Button
-                  title={t('common.cancel')}
-                  variant="outline"
-                  onPress={() => setIsModalVisible(false)}
-                  style={styles.modalCancelBtn}
-                />
-                <Button
-                  title={t('common.save')}
-                  onPress={handleSaveTeacher}
-                  loading={isSubmitting}
-                  style={styles.modalSaveBtn}
-                />
-              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <Input
+          label={t('teachers.subject')}
+          value={formData.subject}
+          onChangeText={(val) => setFormData((p) => ({ ...p, subject: val }))}
+          placeholder={t('teachers.subjectPlaceholder')}
+        />
+        <Input
+          label={`${t('teachers.salary')} (${currency})`}
+          value={formData.salary ? String(formData.salary) : ''}
+          onChangeText={(val) => setFormData((p) => ({ ...p, salary: Number(val) || 0 }))}
+          keyboardType="numeric"
+          placeholder={t('teachers.salaryPlaceholder')}
+        />
+        <Input
+          label={t('teachers.joiningDate')}
+          value={formData.joiningDate}
+          onChangeText={(val) => setFormData((p) => ({ ...p, joiningDate: val }))}
+          placeholder="YYYY-MM-DD"
+          forceLTR
+        />
+        <Input
+          label={t('teachers.notes')}
+          value={formData.notes}
+          onChangeText={(val) => setFormData((p) => ({ ...p, notes: val }))}
+          placeholder={t('teachers.notesPlaceholder')}
+          multiline
+          numberOfLines={2}
+        />
+        <View style={styles.modalActions}>
+          <Button
+            title={t('common.cancel')}
+            variant="outline"
+            onPress={() => setIsModalVisible(false)}
+            style={{ flex: 1 }}
+          />
+          <Button
+            title={t('common.save')}
+            onPress={handleSaveTeacher}
+            loading={isSubmitting}
+            style={{ flex: 1 }}
+          />
+        </View>
       </FormModal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
   },
   titleWrap: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   screenTitle: {
-    fontSize: typography.sizes.title,
+    fontSize: typography.sizes.xl,
     fontWeight: typography.weights.bold,
-    color: colors.primary,
+    color: colors.text,
   },
-  teacherCount: {
-    fontSize: typography.sizes.md,
-    color: colors.textMuted,
-    marginStart: spacing.xs,
+  countPill: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  countPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
   },
   addBtn: {
     minHeight: 40,
@@ -536,19 +483,49 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     paddingHorizontal: spacing.lg,
-    marginVertical: spacing.sm,
+    marginVertical: spacing.xs,
   },
-  filterChips: {
+  filtersRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
+    marginVertical: spacing.sm,
     gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  dropdownTriggerActive: {
+    backgroundColor: colors.primary,
+  },
+  dropdownText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.primary,
+    maxWidth: 120,
+  },
+  dropdownTextActive: {
+    color: colors.textInverse,
+  },
+  statusChips: {
+    flexDirection: 'row',
+    gap: 6,
   },
   filterChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: radius.full,
-    backgroundColor: colors.surfaceSubtle,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -557,146 +534,126 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   filterChipText: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
     color: colors.textSecondary,
-    fontWeight: typography.weights.medium,
   },
   filterChipTextActive: {
     color: colors.textInverse,
   },
   listContent: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxxl,
+    paddingTop: spacing.xs,
+    paddingBottom: 100,
+    gap: spacing.sm,
   },
-  teacherCard: {
-    marginBottom: spacing.md,
-  },
-  cardHeader: {
+  teacherRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 13,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.md,
   },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.secondaryLight,
+  serialBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.md,
+    backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginEnd: spacing.md,
   },
-  avatarText: {
-    fontSize: typography.sizes.md,
+  serialBadgeInactive: {
+    backgroundColor: colors.surfaceSubtle,
+  },
+  serialText: {
+    fontSize: typography.sizes.sm,
     fontWeight: typography.weights.bold,
-    color: colors.secondary,
+    color: colors.primaryDark,
   },
-  teacherInfo: {
+  serialTextInactive: {
+    color: colors.textMuted,
+  },
+  rowBody: {
     flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
   teacherName: {
     fontSize: typography.sizes.md,
     fontWeight: typography.weights.bold,
     color: colors.text,
-    flex: 1,
-    marginEnd: spacing.sm,
   },
-  roleRow: {
+  rowSubMeta: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
     marginTop: 2,
-    gap: 4,
   },
-  roleText: {
-    fontSize: typography.sizes.sm,
+  roleTag: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    color: colors.primary,
+  },
+  subjectTag: {
+    fontSize: typography.sizes.xs,
     color: colors.textSecondary,
-    fontWeight: typography.weights.medium,
   },
-  subjectText: {
-    fontSize: typography.sizes.sm,
-    color: colors.textMuted,
-  },
-  metaRow: {
+  rowRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing.xs,
-    gap: spacing.md,
+    gap: 8,
   },
-  salaryTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.primaryLight + '50',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+  salaryBadge: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    backgroundColor: colors.surfaceSubtle,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: radius.sm,
   },
-  salaryText: {
-    fontSize: typography.sizes.xs,
-    color: colors.primaryDark,
-    fontWeight: typography.weights.semibold,
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  dateText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-    writingDirection: 'ltr',
-  },
-  cardActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  actionIconBtn: {
-    padding: spacing.xs,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContainer: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    maxHeight: '90%',
-  },
-  modalHeader: {
+  dropdownOption: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 13,
+    borderRadius: radius.md,
+    marginBottom: 4,
   },
-  modalTitle: {
-    fontSize: typography.sizes.lg,
-    fontWeight: typography.weights.bold,
+  dropdownOptionActive: {
+    backgroundColor: colors.primaryLight,
+  },
+  dropdownOptionText: {
+    fontSize: typography.sizes.md,
     color: colors.text,
   },
-  modalScroll: {
-    padding: spacing.lg,
+  dropdownOptionTextActive: {
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
   },
   inputLabel: {
     fontSize: typography.sizes.sm,
-    fontWeight: typography.weights.medium,
-    color: colors.textSecondary,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
     marginBottom: spacing.xs,
   },
   presetChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.xs,
     marginBottom: spacing.md,
   },
   presetChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: radius.full,
     backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
@@ -707,26 +664,16 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   presetChipText: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
     color: colors.textSecondary,
   },
   presetChipTextActive: {
     color: colors.textInverse,
   },
-  multilineInput: {
-    height: 72,
-    textAlignVertical: 'top',
-    paddingTop: spacing.sm,
-  },
   modalActions: {
     flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.lg,
-  },
-  modalCancelBtn: {
-    flex: 1,
-  },
-  modalSaveBtn: {
-    flex: 2,
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
 });

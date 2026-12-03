@@ -1,5 +1,11 @@
 {
   "title": "Teachers",
+  "teacherDetail": "Teacher Details",
+  "allRoles": "All Roles",
+  "salaryHistory": "Salary Payout History",
+  "noSalaryHistory": "No salary payouts recorded yet.",
+  "callTeacher": "Call",
+  "notFound": "Teacher record not found",
   "addTeacher": "Add Teacher",
   "editTeacher": "Edit Teacher",
   "name": "Teacher Name",

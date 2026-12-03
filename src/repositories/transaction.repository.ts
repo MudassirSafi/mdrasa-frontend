@@ -248,6 +248,290 @@ export class TransactionRepository {
     return row ?? null;
   }
 
+  async updateIncome(updated: IncomeModel, actorId: string): Promise<void> {
+    if (!Number.isFinite(updated.amount) || updated.amount <= 0) {
+      throw new Error('Income amount must be greater than zero');
+    }
+    const db = await this.getDb();
+    const existing = await this.findIncomeById(updated.id);
+    if (!existing) throw new Error('Income record not found');
+
+    const now = new Date().toISOString();
+    const nextVersion = (existing.version ?? 1) + 1;
+
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE income
+         SET amount = ?, category = ?, receivedFrom = ?, date = ?, paymentMethod = ?, note = ?,
+             version = ?, syncStatus = 'PENDING', updatedAt = ?
+         WHERE id = ?;`,
+        updated.amount,
+        updated.category,
+        updated.receivedFrom || null,
+        updated.date,
+        updated.paymentMethod || 'CASH',
+        updated.note || null,
+        nextVersion,
+        now,
+        updated.id
+      );
+
+      await enqueueSyncOperation(
+        'income',
+        updated.id,
+        'UPDATE',
+        {
+          ...existing,
+          ...updated,
+          version: nextVersion,
+          updatedAt: now,
+        },
+        db
+      );
+
+      const auditId = Crypto.randomUUID();
+      await db.runAsync(
+        `INSERT INTO audit_events (id, madrasaId, actorId, action, entityType, entityId, details, syncStatus, createdAt)
+         VALUES (?, ?, ?, 'UPDATE_INCOME', 'income', ?, ?, 'PENDING', ?);`,
+        auditId,
+        existing.madrasaId,
+        actorId,
+        existing.id,
+        JSON.stringify({
+          oldAmount: existing.amount,
+          newAmount: updated.amount,
+          category: updated.category,
+          date: updated.date,
+        }),
+        now
+      );
+      await enqueueSyncOperation(
+        'audit_events',
+        auditId,
+        'INSERT',
+        {
+          id: auditId,
+          madrasaId: existing.madrasaId,
+          actorId,
+          action: 'UPDATE_INCOME',
+          entityType: 'income',
+          entityId: existing.id,
+          details: JSON.stringify({
+            oldAmount: existing.amount,
+            newAmount: updated.amount,
+            category: updated.category,
+            date: updated.date,
+          }),
+          createdAt: now,
+        },
+        db
+      );
+    });
+  }
+
+  async updateExpense(updated: ExpenseModel, actorId: string): Promise<void> {
+    if (!Number.isFinite(updated.amount) || updated.amount <= 0) {
+      throw new Error('Expense amount must be greater than zero');
+    }
+    const db = await this.getDb();
+    const existing = await this.findExpenseById(updated.id);
+    if (!existing) throw new Error('Expense record not found');
+
+    const now = new Date().toISOString();
+    const nextVersion = (existing.version ?? 1) + 1;
+
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE expenses
+         SET amount = ?, category = ?, paidTo = ?, date = ?, paymentMethod = ?, note = ?,
+             version = ?, syncStatus = 'PENDING', updatedAt = ?
+         WHERE id = ?;`,
+        updated.amount,
+        updated.category,
+        updated.paidTo || null,
+        updated.date,
+        updated.paymentMethod || 'CASH',
+        updated.note || null,
+        nextVersion,
+        now,
+        updated.id
+      );
+
+      await enqueueSyncOperation(
+        'expenses',
+        updated.id,
+        'UPDATE',
+        {
+          ...existing,
+          ...updated,
+          version: nextVersion,
+          updatedAt: now,
+        },
+        db
+      );
+
+      const auditId = Crypto.randomUUID();
+      await db.runAsync(
+        `INSERT INTO audit_events (id, madrasaId, actorId, action, entityType, entityId, details, syncStatus, createdAt)
+         VALUES (?, ?, ?, 'UPDATE_EXPENSE', 'expenses', ?, ?, 'PENDING', ?);`,
+        auditId,
+        existing.madrasaId,
+        actorId,
+        existing.id,
+        JSON.stringify({
+          oldAmount: existing.amount,
+          newAmount: updated.amount,
+          category: updated.category,
+          date: updated.date,
+        }),
+        now
+      );
+      await enqueueSyncOperation(
+        'audit_events',
+        auditId,
+        'INSERT',
+        {
+          id: auditId,
+          madrasaId: existing.madrasaId,
+          actorId,
+          action: 'UPDATE_EXPENSE',
+          entityType: 'expenses',
+          entityId: existing.id,
+          details: JSON.stringify({
+            oldAmount: existing.amount,
+            newAmount: updated.amount,
+            category: updated.category,
+            date: updated.date,
+          }),
+          createdAt: now,
+        },
+        db
+      );
+    });
+  }
+
+  async softDeleteIncome(id: string, actorId: string): Promise<void> {
+    const db = await this.getDb();
+    const existing = await this.findIncomeById(id);
+    if (!existing) return;
+
+    const now = new Date().toISOString();
+    const nextVersion = (existing.version ?? 1) + 1;
+
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE income SET deletedAt = ?, version = ?, syncStatus = 'PENDING', updatedAt = ? WHERE id = ?;`,
+        now,
+        nextVersion,
+        now,
+        id
+      );
+
+      await enqueueSyncOperation(
+        'income',
+        id,
+        'DELETE',
+        { ...existing, deletedAt: now, version: nextVersion, updatedAt: now },
+        db
+      );
+
+      const auditId = Crypto.randomUUID();
+      await db.runAsync(
+        `INSERT INTO audit_events (id, madrasaId, actorId, action, entityType, entityId, details, syncStatus, createdAt)
+         VALUES (?, ?, ?, 'DELETE_INCOME', 'income', ?, ?, 'PENDING', ?);`,
+        auditId,
+        existing.madrasaId,
+        actorId,
+        existing.id,
+        JSON.stringify({ amount: existing.amount, category: existing.category, date: existing.date }),
+        now
+      );
+      await enqueueSyncOperation(
+        'audit_events',
+        auditId,
+        'INSERT',
+        {
+          id: auditId,
+          madrasaId: existing.madrasaId,
+          actorId,
+          action: 'DELETE_INCOME',
+          entityType: 'income',
+          entityId: existing.id,
+          details: JSON.stringify({ amount: existing.amount, category: existing.category, date: existing.date }),
+          createdAt: now,
+        },
+        db
+      );
+    });
+  }
+
+  async softDeleteExpense(id: string, actorId: string): Promise<void> {
+    const db = await this.getDb();
+    const existing = await this.findExpenseById(id);
+    if (!existing) return;
+
+    const now = new Date().toISOString();
+    const nextVersion = (existing.version ?? 1) + 1;
+
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `UPDATE expenses SET deletedAt = ?, version = ?, syncStatus = 'PENDING', updatedAt = ? WHERE id = ?;`,
+        now,
+        nextVersion,
+        now,
+        id
+      );
+
+      await enqueueSyncOperation(
+        'expenses',
+        id,
+        'DELETE',
+        { ...existing, deletedAt: now, version: nextVersion, updatedAt: now },
+        db
+      );
+
+      const auditId = Crypto.randomUUID();
+      await db.runAsync(
+        `INSERT INTO audit_events (id, madrasaId, actorId, action, entityType, entityId, details, syncStatus, createdAt)
+         VALUES (?, ?, ?, 'DELETE_EXPENSE', 'expenses', ?, ?, 'PENDING', ?);`,
+        auditId,
+        existing.madrasaId,
+        actorId,
+        existing.id,
+        JSON.stringify({ amount: existing.amount, category: existing.category, date: existing.date }),
+        now
+      );
+      await enqueueSyncOperation(
+        'audit_events',
+        auditId,
+        'INSERT',
+        {
+          id: auditId,
+          madrasaId: existing.madrasaId,
+          actorId,
+          action: 'DELETE_EXPENSE',
+          entityType: 'expenses',
+          entityId: existing.id,
+          details: JSON.stringify({ amount: existing.amount, category: existing.category, date: existing.date }),
+          createdAt: now,
+        },
+        db
+      );
+    });
+  }
+
+  async getTeacherSalaryHistory(madrasaId: string, teacherId: string): Promise<ExpenseModel[]> {
+    const db = await this.getDb();
+    return await db.getAllAsync<ExpenseModel>(
+      `SELECT * FROM expenses
+       WHERE madrasaId = ? AND teacherId = ? AND deletedAt IS NULL
+       ORDER BY date DESC, createdAt DESC
+       LIMIT 24;`,
+      madrasaId,
+      teacherId
+    );
+  }
+
   async getStudentFeesByMonth(
     madrasaId: string,
     year: number,

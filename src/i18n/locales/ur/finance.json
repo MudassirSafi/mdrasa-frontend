@@ -46,6 +46,11 @@
   "reverseDesc": "مالی ریکارڈ تبدیل نہیں کیا جا سکتا۔ اس کے بدلے {{amount}} کا متبادل اندراج شامل کیا جائے گا۔",
   "reverseSuccess": "واپسی (ریورسل) اندراج محفوظ ہو گیا۔",
   "reversalBadge": "واپسی",
+  "editTransaction": "اندراج میں ترمیم",
+  "deleteTransactionTitle": "اندراج حذف کریں؟",
+  "deleteTransactionDesc": "کیا آپ واقعی {{amount}} کا یہ اندراج حذف کرنا چاہتے ہیں؟ بیلنس خودکار طور پر اپڈیٹ ہو جائے گا۔",
+  "updateSuccess": "اندراج کامیابی سے اپڈیٹ ہو گیا۔",
+  "deleteSuccess": "اندراج حذف کر دیا گیا۔",
   "methods": {
     "CASH": "نقد",
     "BANK_TRANSFER": "بینک ٹرانسفر",

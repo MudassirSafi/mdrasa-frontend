@@ -41,7 +41,7 @@ export interface SyncEngineStatus {
   lastError?: string;
 }
 
-const IMMUTABLE_COLLECTIONS = new Set(['income', 'expenses', 'audit_events']);
+const IMMUTABLE_COLLECTIONS = new Set(['audit_events']);
 
 /**
  * Removes undefined values so Firestore never rejects payloads.

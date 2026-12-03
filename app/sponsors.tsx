@@ -5,56 +5,54 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Modal,
-  ScrollView,
   Alert,
-  Linking,
   RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
-import { colors, spacing, typography, radius } from '../src/theme';
-import { Card, Badge, Button, Input, SearchBar, EmptyState, FormModal } from '../src/components';
-import { madrasaRepository, sponsorRepository, transactionRepository } from '../src/repositories';
+import { colors, spacing, typography, radius, shadows } from '../src/theme';
+import { Button, Input, SearchBar, EmptyState, FormModal } from '../src/components';
+import {
+  madrasaRepository,
+  sponsorRepository,
+  transactionRepository,
+} from '../src/repositories';
 import { useAuth } from '../src/features/auth/auth.context';
 import { useSyncContext } from '../src/sync/sync.context';
 import { formatCurrency, translateValidationMessage, useRTL } from '../src/i18n';
-import type { SponsorModel, IncomeModel } from '../src/database/schema';
-import {
-  sponsorSchema,
-  recordSponsorPaymentSchema,
-  SponsorFormData,
-  RecordSponsorPaymentFormData,
-} from '../src/features/sponsors/sponsor.schema';
-import { PAYMENT_METHODS } from '../src/features/finance/transaction.schema';
+import type { SponsorModel } from '../src/database/schema';
+import { sponsorSchema, type SponsorFormData } from '../src/features/sponsors/sponsor.schema';
 
 export default function SponsorsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const { backIcon, textAlign, urduTextStyle } = useRTL();
+  const { backIcon, forwardChevron, textAlign, urduTextStyle } = useRTL();
   const { madrasaId, user, role } = useAuth();
   const { refreshStats } = useSyncContext();
   const canEdit = role !== 'Viewer';
   const activeMadrasaId = madrasaId || 'default_madrasa';
 
+  const now = new Date();
+  const currentYearPrefix = `${now.getFullYear()}-`;
+  const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
   const [currency, setCurrency] = useState('Rs');
+  const [periodMode, setPeriodMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [sponsors, setSponsors] = useState<SponsorModel[]>([]);
   const [filteredSponsors, setFilteredSponsors] = useState<SponsorModel[]>([]);
+  const [collectionsMap, setCollectionsMap] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [refreshing, setRefreshing] = useState(false);
 
-  const [isSponsorModalVisible, setIsSponsorModalVisible] = useState(false);
-  const [isPaymentModalVisible, setIsPaymentModalVisible] = useState(false);
-  const [editingSponsor, setEditingSponsor] = useState<SponsorModel | null>(null);
-  const [selectedSponsorForPayment, setSelectedSponsorForPayment] = useState<SponsorModel | null>(
-    null
-  );
+  // Add Sponsor Modal
+  const [isModalVisible, setIsModalVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
   const [sponsorForm, setSponsorForm] = useState<SponsorFormData>({
     name: '',
     phone: '',
@@ -64,36 +62,29 @@ export default function SponsorsScreen() {
     notes: '',
   });
 
-  const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-  const [paymentForm, setPaymentForm] = useState<RecordSponsorPaymentFormData>({
-    sponsorId: '',
-    amount: 5000,
-    month: currentMonth,
-    paymentMethod: 'CASH',
-    date: new Date().toISOString().split('T')[0],
-    note: '',
-  });
-
   const loadSponsors = useCallback(async () => {
     try {
-      const [madrasa, data] = await Promise.all([
+      const prefix = periodMode === 'YEARLY' ? currentYearPrefix : currentMonthPrefix;
+      const [madrasa, data, collected] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
         statusFilter === 'ALL'
           ? sponsorRepository.getSponsorsByMadrasa(activeMadrasaId)
           : sponsorRepository.getSponsorsByMadrasa(activeMadrasaId, statusFilter),
+        transactionRepository.getSponsorCollectionsByPeriod(activeMadrasaId, prefix),
       ]);
       if (madrasa?.currency) setCurrency(madrasa.currency);
       setSponsors(data);
+      setCollectionsMap(collected);
     } catch (e) {
       console.error('Failed to load sponsors:', e);
     }
-  }, [statusFilter, activeMadrasaId]);
+  }, [statusFilter, activeMadrasaId, periodMode, currentYearPrefix, currentMonthPrefix]);
 
-  useEffect(() => {
-    loadSponsors();
-  }, [loadSponsors]);
+  useFocusEffect(
+    useCallback(() => {
+      loadSponsors();
+    }, [loadSponsors])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -108,27 +99,34 @@ export default function SponsorsScreen() {
       const q = searchQuery.toLowerCase();
       setFilteredSponsors(
         sponsors.filter(
-          (s) => s.name.toLowerCase().includes(q) || (s.phone && s.phone.includes(q))
+          (s) =>
+            s.name.toLowerCase().includes(q) ||
+            (s.phone && s.phone.includes(q)) ||
+            (s.notes && s.notes.toLowerCase().includes(q))
         )
       );
     }
   }, [searchQuery, sponsors]);
 
-  const totalMonthlyPledges = useMemo(
+  const multiplier = periodMode === 'YEARLY' ? 12 : 1;
+
+  const totalPledges = useMemo(
     () =>
       sponsors
         .filter((s) => s.status === 'ACTIVE')
-        .reduce((sum, s) => sum + (s.monthlyCommitment || 0), 0),
-    [sponsors]
+        .reduce((sum, s) => sum + (s.monthlyCommitment || 0) * multiplier, 0),
+    [sponsors, multiplier]
   );
 
-  const activeSponsorsCount = useMemo(
-    () => sponsors.filter((s) => s.status === 'ACTIVE').length,
-    [sponsors]
+  const totalCollected = useMemo(
+    () => Object.values(collectionsMap).reduce((sum, val) => sum + val, 0),
+    [collectionsMap]
   );
+
+  const collectionPct =
+    totalPledges > 0 ? Math.min(100, Math.round((totalCollected / totalPledges) * 100)) : 0;
 
   const handleOpenAddSponsor = () => {
-    setEditingSponsor(null);
     setSponsorForm({
       name: '',
       phone: '',
@@ -138,69 +136,41 @@ export default function SponsorsScreen() {
       notes: '',
     });
     setErrors({});
-    setIsSponsorModalVisible(true);
-  };
-
-  const handleOpenEditSponsor = (sponsor: SponsorModel) => {
-    setEditingSponsor(sponsor);
-    setSponsorForm({
-      name: sponsor.name,
-      phone: sponsor.phone || '',
-      monthlyCommitment: sponsor.monthlyCommitment,
-      startDate: sponsor.startDate,
-      status: sponsor.status,
-      notes: sponsor.notes || '',
-    });
-    setErrors({});
-    setIsSponsorModalVisible(true);
+    setIsModalVisible(true);
   };
 
   const handleSaveSponsor = async () => {
     const res = sponsorSchema.safeParse(sponsorForm);
     if (!res.success) {
-      const errs: Record<string, string> = {};
-      res.error.issues.forEach((iss) => {
-        if (iss.path[0]) errs[iss.path[0] as string] = translateValidationMessage(iss.message);
-      });
-      setErrors(errs);
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of res.error.issues) {
+        if (issue.path[0]) {
+          fieldErrors[issue.path[0] as string] = translateValidationMessage(issue.message);
+        }
+      }
+      setErrors(fieldErrors);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const nowDate = new Date().toISOString();
-      if (editingSponsor) {
-        const updated: SponsorModel = {
-          ...editingSponsor,
-          name: sponsorForm.name.trim(),
-          phone: sponsorForm.phone?.trim() || undefined,
-          monthlyCommitment: Number(sponsorForm.monthlyCommitment),
-          startDate: sponsorForm.startDate,
-          status: sponsorForm.status,
-          notes: sponsorForm.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          updatedAt: nowDate,
-        };
-        await sponsorRepository.updateSponsor(updated);
-      } else {
-        const newSponsor: SponsorModel = {
-          id: Crypto.randomUUID(),
-          madrasaId: activeMadrasaId,
-          name: sponsorForm.name.trim(),
-          phone: sponsorForm.phone?.trim() || undefined,
-          monthlyCommitment: Number(sponsorForm.monthlyCommitment),
-          startDate: sponsorForm.startDate,
-          status: sponsorForm.status,
-          notes: sponsorForm.notes?.trim() || undefined,
-          updatedBy: user?.uid,
-          syncStatus: 'PENDING',
-          createdAt: nowDate,
-          updatedAt: nowDate,
-        };
-        await sponsorRepository.createSponsor(newSponsor);
-      }
-
-      setIsSponsorModalVisible(false);
+      const nowIso = new Date().toISOString();
+      const newSponsor: SponsorModel = {
+        id: Crypto.randomUUID(),
+        madrasaId: activeMadrasaId,
+        name: sponsorForm.name.trim(),
+        phone: sponsorForm.phone?.trim() || undefined,
+        monthlyCommitment: Number(sponsorForm.monthlyCommitment) || 0,
+        startDate: sponsorForm.startDate,
+        status: sponsorForm.status,
+        notes: sponsorForm.notes?.trim() || undefined,
+        updatedBy: user?.uid,
+        syncStatus: 'PENDING',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await sponsorRepository.createSponsor(newSponsor);
+      setIsModalVisible(false);
       await loadSponsors();
       await refreshStats();
     } catch (e) {
@@ -211,169 +181,122 @@ export default function SponsorsScreen() {
     }
   };
 
-  const handleOpenPaymentModal = (sponsor: SponsorModel) => {
-    setSelectedSponsorForPayment(sponsor);
-    setPaymentForm({
-      sponsorId: sponsor.id,
-      amount: sponsor.monthlyCommitment,
-      month: currentMonth,
-      paymentMethod: 'CASH',
-      date: new Date().toISOString().split('T')[0],
-      note: t('sponsors.pledgeNoteDefault', { month: currentMonth }),
-    });
-    setErrors({});
-    setIsPaymentModalVisible(true);
-  };
-
-  const handleRecordPayment = async () => {
-    const res = recordSponsorPaymentSchema.safeParse(paymentForm);
-    if (!res.success) {
-      const errs: Record<string, string> = {};
-      res.error.issues.forEach((iss) => {
-        if (iss.path[0]) errs[iss.path[0] as string] = translateValidationMessage(iss.message);
-      });
-      setErrors(errs);
-      return;
-    }
-
-    if (!selectedSponsorForPayment) return;
-
-    setIsSubmitting(true);
-    try {
-      const nowDate = new Date().toISOString();
-      const incomeTx: IncomeModel = {
-        id: Crypto.randomUUID(),
-        madrasaId: activeMadrasaId,
-        amount: Number(paymentForm.amount),
-        category: 'Sponsor Payment',
-        sponsorId: selectedSponsorForPayment.id,
-        receivedFrom: selectedSponsorForPayment.name,
-        date: paymentForm.date,
-        paymentMethod: paymentForm.paymentMethod,
-        note:
-          paymentForm.note?.trim() ||
-          t('sponsors.pledgeNoteDefault', { month: paymentForm.month }),
-        createdBy: user?.uid || 'admin',
-        syncStatus: 'PENDING',
-        createdAt: nowDate,
-        updatedAt: nowDate,
-      };
-
-      await transactionRepository.createIncome(incomeTx);
-      await refreshStats();
-
-      setIsPaymentModalVisible(false);
-      Alert.alert(t('common.success'), t('sponsors.paymentSuccess'));
-    } catch (e) {
-      console.error('Failed to record sponsor payment:', e);
-      Alert.alert(t('common.error'), t('sponsors.paymentError'));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDeleteSponsor = async (sponsor: SponsorModel) => {
-    Alert.alert(t('sponsors.deleteConfirm'), sponsor.name, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: async () => {
-          await sponsorRepository.softDelete(sponsor.id, user?.uid);
-          await loadSponsors();
-          await refreshStats();
-        },
-      },
-    ]);
-  };
-
-  const getInitials = (name: string) =>
-    name
-      .split(' ')
-      .slice(0, 2)
-      .map((p) => p.charAt(0).toUpperCase())
-      .join('');
-
   return (
     <View style={styles.container}>
-      {/* Header Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name={backIcon} size={24} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={[styles.screenTitle, { textAlign }, urduTextStyle]}>
-          {t('sponsors.title')}
-        </Text>
-        {canEdit && (
-          <Button
-            title={t('sponsors.addSponsor')}
-            icon="add"
-            onPress={handleOpenAddSponsor}
-            style={styles.addBtn}
-          />
-        )}
-      </View>
-
-      {/* Aggregate Overview Card */}
-      <View style={styles.summaryContainer}>
-        <Card style={styles.summaryCard} elevation="md">
-          <View style={styles.summaryRow}>
-            <View>
-              <Text style={[styles.summaryLabel, { textAlign }, urduTextStyle]}>
-                {t('sponsors.totalPledges')}
-              </Text>
-              <Text style={[styles.summaryValue, { textAlign }]}>
-                {formatCurrency(totalMonthlyPledges, currency)} {t('common.perMonth')}
-              </Text>
+      {/* Safe-Area Responsive Header */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
+        <View style={styles.headerTopRow}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
+            <Ionicons name={backIcon} size={22} color={colors.textInverse} />
+          </TouchableOpacity>
+          <View style={styles.headerTitleWrap}>
+            <Text style={[styles.headerTitle, urduTextStyle]} numberOfLines={1}>
+              {t('sponsors.title')}
+            </Text>
+            <View style={styles.countPill}>
+              <Text style={styles.countPillText}>{filteredSponsors.length}</Text>
             </View>
-            <View style={styles.sponsorBadgeWrap}>
-              <Ionicons name="heart" size={24} color="#FCA5A5" />
-              <Text style={styles.sponsorCountText}>
-                {activeSponsorsCount} {t('sponsors.active')}
+          </View>
+          {canEdit ? (
+            <TouchableOpacity onPress={handleOpenAddSponsor} style={styles.addHeaderBtn}>
+              <Ionicons name="add" size={22} color={colors.primary} />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 38 }} />
+          )}
+        </View>
+
+        {/* Monthly / Yearly Segmented Toggle */}
+        <View style={styles.periodBar}>
+          {(['MONTHLY', 'YEARLY'] as const).map((m) => {
+            const active = periodMode === m;
+            return (
+              <TouchableOpacity
+                key={m}
+                style={[styles.periodBtn, active && styles.periodBtnActive]}
+                onPress={() => setPeriodMode(m)}
+              >
+                <Text
+                  style={[styles.periodBtnText, active && styles.periodBtnTextActive, urduTextStyle]}
+                >
+                  {m === 'MONTHLY'
+                    ? t('sponsors.monthly')
+                    : `${t('sponsors.yearly')} (${now.getFullYear()})`}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Compact Summary Strip + Progress */}
+        <View style={styles.summaryStrip}>
+          <View style={styles.summaryTopRow}>
+            <View style={styles.summaryCol}>
+              <Text style={[styles.summaryLabel, urduTextStyle]}>
+                {periodMode === 'YEARLY' ? t('sponsors.yearlyPledges') : t('sponsors.totalPledges')}
+              </Text>
+              <Text style={styles.summaryVal}>{formatCurrency(totalPledges, currency)}</Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryCol}>
+              <Text style={[styles.summaryLabel, urduTextStyle]}>{t('sponsors.collected')}</Text>
+              <Text style={[styles.summaryVal, { color: '#86EFAC' }]}>
+                {formatCurrency(totalCollected, currency)}
               </Text>
             </View>
           </View>
-        </Card>
+
+          {totalPledges > 0 && (
+            <View style={styles.heroProgressWrap}>
+              <View style={styles.heroTrack}>
+                <View style={[styles.heroFill, { width: `${collectionPct}%` }]} />
+              </View>
+              <Text style={styles.heroPctText}>{collectionPct}%</Text>
+            </View>
+          )}
+        </View>
       </View>
 
-      {/* Search Bar */}
-      <View style={styles.searchContainer}>
+      {/* Search & Status Filters */}
+      <View style={styles.controlsWrap}>
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
           placeholder={t('common.search')}
         />
-      </View>
-
-      {/* Filter Chips */}
-      <View style={styles.filterChips}>
-        {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((filter) => (
-          <TouchableOpacity
-            key={filter}
-            style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
-            onPress={() => setStatusFilter(filter)}
-          >
-            <Text
-              style={[
-                styles.filterChipText,
-                statusFilter === filter && styles.filterChipTextActive,
-              ]}
+        <View style={styles.statusChips}>
+          {(['ALL', 'ACTIVE', 'INACTIVE'] as const).map((filter) => (
+            <TouchableOpacity
+              key={filter}
+              style={[styles.filterChip, statusFilter === filter && styles.filterChipActive]}
+              onPress={() => setStatusFilter(filter)}
+              activeOpacity={0.8}
             >
-              {filter === 'ALL'
-                ? t('sponsors.all')
-                : filter === 'ACTIVE'
-                ? t('sponsors.active')
-                : t('sponsors.inactive')}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text
+                style={[
+                  styles.filterChipText,
+                  statusFilter === filter && styles.filterChipTextActive,
+                ]}
+              >
+                {filter === 'ALL'
+                  ? t('sponsors.all')
+                  : filter === 'ACTIVE'
+                  ? t('sponsors.active')
+                  : t('sponsors.inactive')}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      {/* Sponsors List */}
+      {/* Minimalistic Serial-Numbered Sponsor List */}
       <FlatList
         data={filteredSponsors}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: Math.max(insets.bottom + 28, 36) },
+        ]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }
@@ -386,486 +309,372 @@ export default function SponsorsScreen() {
             onAction={canEdit ? handleOpenAddSponsor : undefined}
           />
         }
-        renderItem={({ item }) => (
-          <Card style={styles.sponsorCard} elevation="sm">
-            <View style={styles.cardHeader}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{getInitials(item.name)}</Text>
-              </View>
+        renderItem={({ item, index }) => {
+          const target = (item.monthlyCommitment || 0) * multiplier;
+          const paid = collectionsMap[item.id] || 0;
+          const pct = target > 0 ? Math.min(100, Math.round((paid / target) * 100)) : 0;
 
-              <View style={styles.sponsorInfo}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.sponsorName, { textAlign }]} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Badge
-                    label={item.status === 'ACTIVE' ? t('sponsors.active') : t('sponsors.inactive')}
-                    variant={item.status === 'ACTIVE' ? 'success' : 'neutral'}
-                  />
-                </View>
-
-                <View style={styles.metaRow}>
-                  <View style={styles.pledgeTag}>
-                    <Ionicons name="calendar-outline" size={13} color={colors.primary} />
-                    <Text style={styles.pledgeText}>
-                      {formatCurrency(item.monthlyCommitment, currency)} {t('common.perMonth')}
-                    </Text>
-                  </View>
-                  <Text style={styles.dateText}>
-                    {t('common.since')}: {item.startDate}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.cardActions}>
-              {canEdit && (
-                <TouchableOpacity
-                  style={styles.recordPaymentBtn}
-                  onPress={() => handleOpenPaymentModal(item)}
+          return (
+            <TouchableOpacity
+              style={[styles.sponsorRow, shadows.sm]}
+              activeOpacity={0.75}
+              onPress={() =>
+                router.push({ pathname: '/sponsor-detail', params: { id: item.id } })
+              }
+            >
+              <View
+                style={[
+                  styles.serialBadge,
+                  item.status !== 'ACTIVE' && styles.serialBadgeInactive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.serialText,
+                    item.status !== 'ACTIVE' && styles.serialTextInactive,
+                  ]}
                 >
-                  <Ionicons name="cash-outline" size={16} color={colors.textInverse} />
-                  <Text style={styles.recordPaymentBtnText}>{t('sponsors.recordPayment')}</Text>
-                </TouchableOpacity>
-              )}
-
-              <View style={styles.iconActions}>
-                {item.phone ? (
-                  <TouchableOpacity
-                    style={styles.actionIconBtn}
-                    onPress={() => Linking.openURL(`tel:${item.phone}`)}
-                  >
-                    <Ionicons name="call-outline" size={18} color={colors.primary} />
-                  </TouchableOpacity>
-                ) : null}
-
-                {canEdit && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.actionIconBtn}
-                      onPress={() => handleOpenEditSponsor(item)}
-                    >
-                      <Ionicons name="create-outline" size={18} color={colors.secondary} />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.actionIconBtn}
-                      onPress={() => handleDeleteSponsor(item)}
-                    >
-                      <Ionicons name="trash-outline" size={18} color={colors.error} />
-                    </TouchableOpacity>
-                  </>
-                )}
+                  {index + 1}
+                </Text>
               </View>
-            </View>
-          </Card>
-        )}
+
+              <View style={styles.rowBody}>
+                <Text style={[styles.sponsorName, { textAlign }, urduTextStyle]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <View style={styles.rowProgressWrap}>
+                  <View style={styles.miniTrack}>
+                    <View
+                      style={[
+                        styles.miniFill,
+                        {
+                          width: `${pct}%`,
+                          backgroundColor: pct >= 100 ? colors.success : colors.primary,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.paidMiniText}>
+                    {formatCurrency(paid, currency)} / {formatCurrency(target, currency)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.rowRight}>
+                <View
+                  style={[
+                    styles.statusDot,
+                    {
+                      backgroundColor:
+                        item.status === 'ACTIVE' ? colors.success : colors.textMuted,
+                    },
+                  ]}
+                />
+                <Ionicons name={forwardChevron} size={18} color={colors.textMuted} />
+              </View>
+            </TouchableOpacity>
+          );
+        }}
       />
 
-      {/* MODAL 1: Add / Edit Sponsor */}
+      {/* Add Sponsor Modal */}
       <FormModal
-        visible={isSponsorModalVisible}
-        title={editingSponsor ? t('sponsors.editSponsor') : t('sponsors.addSponsor')}
-        onClose={() => setIsSponsorModalVisible(false)}
+        visible={isModalVisible}
+        onClose={() => setIsModalVisible(false)}
+        title={t('sponsors.addSponsor')}
       >
-              <Input
-                label={t('sponsors.name')}
-                value={sponsorForm.name}
-                onChangeText={(val) => setSponsorForm((p) => ({ ...p, name: val }))}
-                error={errors.name}
-                placeholder={t('sponsors.namePlaceholder')}
-              />
-
-              <Input
-                label={t('sponsors.phone')}
-                value={sponsorForm.phone}
-                onChangeText={(val) => setSponsorForm((p) => ({ ...p, phone: val }))}
-                keyboardType="phone-pad"
-                placeholder={t('sponsors.phonePlaceholder')}
-              />
-
-              <Input
-                label={`${t('sponsors.monthlyCommitment')} (${currency})`}
-                value={String(sponsorForm.monthlyCommitment || '')}
-                onChangeText={(val) =>
-                  setSponsorForm((p) => ({ ...p, monthlyCommitment: Number(val) || 0 }))
-                }
-                keyboardType="numeric"
-                error={errors.monthlyCommitment}
-                placeholder="5000"
-              />
-
-              <Input
-                label={t('sponsors.startDate')}
-                value={sponsorForm.startDate}
-                onChangeText={(val) => setSponsorForm((p) => ({ ...p, startDate: val }))}
-                placeholder="YYYY-MM-DD"
-                forceLTR
-              />
-
-              <Input
-                label={t('sponsors.notes')}
-                value={sponsorForm.notes}
-                onChangeText={(val) => setSponsorForm((p) => ({ ...p, notes: val }))}
-                placeholder={t('sponsors.notesPlaceholder')}
-                multiline
-                numberOfLines={2}
-                style={styles.multilineInput}
-              />
-
-              <View style={styles.modalActions}>
-                <Button
-                  title={t('common.cancel')}
-                  variant="outline"
-                  onPress={() => setIsSponsorModalVisible(false)}
-                  style={styles.modalCancelBtn}
-                />
-                <Button
-                  title={t('common.save')}
-                  onPress={handleSaveSponsor}
-                  loading={isSubmitting}
-                  style={styles.modalSaveBtn}
-                />
-              </View>
-      </FormModal>
-
-      {/* MODAL 2: Record Payment */}
-      <FormModal
-        visible={isPaymentModalVisible}
-        title={`${t('sponsors.recordPayment')}: ${selectedSponsorForPayment?.name || ''}`}
-        onClose={() => setIsPaymentModalVisible(false)}
-      >
-              <Input
-                label={`${t('sponsors.paymentAmount')} (${currency})`}
-                value={String(paymentForm.amount || '')}
-                onChangeText={(val) => setPaymentForm((p) => ({ ...p, amount: Number(val) || 0 }))}
-                keyboardType="numeric"
-                error={errors.amount}
-              />
-
-              <Input
-                label={t('sponsors.targetMonth')}
-                value={paymentForm.month}
-                onChangeText={(val) => setPaymentForm((p) => ({ ...p, month: val }))}
-                placeholder="YYYY-MM"
-                error={errors.month}
-                forceLTR
-              />
-
-              <Input
-                label={t('finance.date')}
-                value={paymentForm.date}
-                onChangeText={(val) => setPaymentForm((p) => ({ ...p, date: val }))}
-                placeholder="YYYY-MM-DD"
-                forceLTR
-              />
-
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.paymentMethod')}
-              </Text>
-              <View style={styles.presetChips}>
-                {PAYMENT_METHODS.map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[
-                      styles.presetChip,
-                      paymentForm.paymentMethod === m && styles.presetChipActive,
-                    ]}
-                    onPress={() => setPaymentForm((p) => ({ ...p, paymentMethod: m }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        paymentForm.paymentMethod === m && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {t(`finance.methods.${m}` as const)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Input
-                label={t('finance.note')}
-                value={paymentForm.note}
-                onChangeText={(val) => setPaymentForm((p) => ({ ...p, note: val }))}
-                placeholder={t('sponsors.paymentNotePlaceholder')}
-              />
-
-              <View style={styles.modalActions}>
-                <Button
-                  title={t('common.cancel')}
-                  variant="outline"
-                  onPress={() => setIsPaymentModalVisible(false)}
-                  style={styles.modalCancelBtn}
-                />
-                <Button
-                  title={t('common.save')}
-                  onPress={handleRecordPayment}
-                  loading={isSubmitting}
-                  style={styles.modalSaveBtn}
-                />
-              </View>
+        <Input
+          label={t('sponsors.name')}
+          value={sponsorForm.name}
+          onChangeText={(val) => setSponsorForm((p) => ({ ...p, name: val }))}
+          error={errors.name}
+          placeholder={t('sponsors.namePlaceholder')}
+        />
+        <Input
+          label={t('sponsors.phone')}
+          value={sponsorForm.phone}
+          onChangeText={(val) => setSponsorForm((p) => ({ ...p, phone: val }))}
+          keyboardType="phone-pad"
+          placeholder={t('sponsors.phonePlaceholder')}
+          forceLTR
+        />
+        <Input
+          label={`${t('sponsors.monthlyCommitment')} (${currency})`}
+          value={sponsorForm.monthlyCommitment ? String(sponsorForm.monthlyCommitment) : ''}
+          onChangeText={(val) =>
+            setSponsorForm((p) => ({ ...p, monthlyCommitment: Number(val) || 0 }))
+          }
+          keyboardType="numeric"
+          error={errors.monthlyCommitment}
+        />
+        <Input
+          label={t('sponsors.startDate')}
+          value={sponsorForm.startDate}
+          onChangeText={(val) => setSponsorForm((p) => ({ ...p, startDate: val }))}
+          placeholder="YYYY-MM-DD"
+          forceLTR
+        />
+        <Input
+          label={t('sponsors.notes')}
+          value={sponsorForm.notes}
+          onChangeText={(val) => setSponsorForm((p) => ({ ...p, notes: val }))}
+          placeholder={t('sponsors.notesPlaceholder')}
+          multiline
+          numberOfLines={2}
+        />
+        <View style={styles.modalActions}>
+          <Button
+            title={t('common.cancel')}
+            variant="outline"
+            onPress={() => setIsModalVisible(false)}
+            style={{ flex: 1 }}
+          />
+          <Button
+            title={t('common.save')}
+            onPress={handleSaveSponsor}
+            loading={isSubmitting}
+            style={{ flex: 1 }}
+          />
+        </View>
       </FormModal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  backBtn: {
-    padding: spacing.xs,
-    marginEnd: spacing.sm,
-  },
-  screenTitle: {
-    flex: 1,
-    fontSize: typography.sizes.xl,
-    fontWeight: typography.weights.bold,
-    color: colors.primary,
-  },
-  addBtn: {
-    minHeight: 38,
-    paddingHorizontal: spacing.md,
-  },
-  summaryContainer: {
-    paddingHorizontal: spacing.lg,
-    marginVertical: spacing.sm,
-  },
-  summaryCard: {
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
     backgroundColor: colors.primary,
-    borderColor: colors.primaryDark,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: typography.sizes.sm,
-    color: colors.primaryLight,
-  },
-  summaryValue: {
-    fontSize: typography.sizes.xl,
-    fontWeight: typography.weights.bold,
-    color: colors.textInverse,
-    marginTop: 2,
-  },
-  sponsorBadgeWrap: {
-    alignItems: 'center',
-  },
-  sponsorCountText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textInverse,
-    fontWeight: typography.weights.semibold,
-    marginTop: 2,
-  },
-  searchContainer: {
     paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+    borderBottomLeftRadius: radius.xl,
+    borderBottomRightRadius: radius.xl,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     marginBottom: spacing.sm,
   },
-  filterChips: {
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addHeaderBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitleWrap: {
+    flex: 1,
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  headerTitle: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+  },
+  countPill: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  countPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+  },
+  periodBar: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: radius.full,
+    padding: 3,
+    marginBottom: spacing.sm,
+  },
+  periodBtn: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    alignItems: 'center',
+  },
+  periodBtnActive: {
+    backgroundColor: colors.surface,
+  },
+  periodBtnText: {
+    fontSize: typography.sizes.xs + 1,
+    fontWeight: typography.weights.semibold,
+    color: 'rgba(255,255,255,0.88)',
+  },
+  periodBtnTextActive: {
+    color: colors.primaryDark,
+  },
+  summaryStrip: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: radius.lg,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+  },
+  summaryCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  summaryDivider: {
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  summaryLabel: {
+    fontSize: typography.sizes.xs,
+    color: colors.primaryLight,
+  },
+  summaryVal: {
+    fontSize: typography.sizes.md + 1,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+    marginTop: 2,
+  },
+  heroProgressWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  heroTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    overflow: 'hidden',
+  },
+  heroFill: {
+    height: '100%',
+    backgroundColor: '#86EFAC',
+    borderRadius: 3,
+  },
+  heroPctText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
+  },
+  controlsWrap: {
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
+    paddingTop: spacing.md,
     gap: spacing.sm,
   },
+  statusChips: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
   filterChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    flex: 1,
+    paddingVertical: 8,
     borderRadius: radius.full,
-    backgroundColor: colors.surfaceSubtle,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
+    alignItems: 'center',
   },
   filterChipActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
   filterChipText: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
     color: colors.textSecondary,
-    fontWeight: typography.weights.medium,
   },
   filterChipTextActive: {
     color: colors.textInverse,
   },
   listContent: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxxl,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
   },
-  sponsorCard: {
-    marginBottom: spacing.md,
-  },
-  cardHeader: {
+  sponsorRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 13,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.md,
   },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  serialBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginEnd: spacing.md,
   },
-  avatarText: {
-    fontSize: typography.sizes.md,
+  serialBadgeInactive: {
+    backgroundColor: colors.surfaceSubtle,
+  },
+  serialText: {
+    fontSize: typography.sizes.sm,
     fontWeight: typography.weights.bold,
     color: colors.primaryDark,
   },
-  sponsorInfo: {
-    flex: 1,
+  serialTextInactive: {
+    color: colors.textMuted,
   },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  rowBody: {
+    flex: 1,
   },
   sponsorName: {
     fontSize: typography.sizes.md,
     fontWeight: typography.weights.bold,
     color: colors.text,
-    flex: 1,
-    marginEnd: spacing.sm,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-    gap: spacing.md,
+  rowProgressWrap: {
+    marginTop: 5,
+    gap: 3,
   },
-  pledgeTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.primaryLight + '50',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-  },
-  pledgeText: {
-    fontSize: typography.sizes.xs,
-    color: colors.primaryDark,
-    fontWeight: typography.weights.semibold,
-  },
-  dateText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-  },
-  recordPaymentBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.success,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
-  },
-  recordPaymentBtnText: {
-    color: colors.textInverse,
-    fontSize: typography.sizes.xs,
-    fontWeight: typography.weights.semibold,
-  },
-  iconActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  actionIconBtn: {
-    padding: spacing.xs,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContainer: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalTitle: {
-    fontSize: typography.sizes.lg,
-    fontWeight: typography.weights.bold,
-    color: colors.text,
-    flex: 1,
-  },
-  modalScroll: {
-    padding: spacing.lg,
-  },
-  inputLabel: {
-    fontSize: typography.sizes.sm,
-    fontWeight: typography.weights.medium,
-    color: colors.textSecondary,
-    marginBottom: spacing.xs,
-  },
-  presetChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  presetChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.full,
+  miniTrack: {
+    height: 5,
+    borderRadius: 3,
     backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
+    overflow: 'hidden',
   },
-  presetChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  miniFill: {
+    height: '100%',
+    borderRadius: 3,
   },
-  presetChipText: {
-    fontSize: typography.sizes.sm,
+  paidMiniText: {
+    fontSize: 11,
+    fontWeight: typography.weights.semibold,
     color: colors.textSecondary,
   },
-  presetChipTextActive: {
-    color: colors.textInverse,
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  multilineInput: {
-    height: 72,
-    textAlignVertical: 'top',
-    paddingTop: spacing.sm,
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   modalActions: {
     flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.lg,
-  },
-  modalCancelBtn: {
-    flex: 1,
-  },
-  modalSaveBtn: {
-    flex: 2,
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
 });

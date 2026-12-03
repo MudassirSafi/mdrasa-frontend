@@ -532,6 +532,41 @@ export class TransactionRepository {
     );
   }
 
+  async getSponsorPaymentHistory(madrasaId: string, sponsorId: string): Promise<IncomeModel[]> {
+    const db = await this.getDb();
+    return await db.getAllAsync<IncomeModel>(
+      `SELECT * FROM income
+       WHERE madrasaId = ? AND sponsorId = ? AND deletedAt IS NULL
+       ORDER BY date DESC, createdAt DESC
+       LIMIT 60;`,
+      madrasaId,
+      sponsorId
+    );
+  }
+
+  /**
+   * Aggregates total Sponsor Payment income per sponsor for a date prefix ('YYYY-MM' or 'YYYY-').
+   */
+  async getSponsorCollectionsByPeriod(
+    madrasaId: string,
+    datePrefix: string
+  ): Promise<Record<string, number>> {
+    const db = await this.getDb();
+    const rows = await db.getAllAsync<{ sponsorId: string; total: number }>(
+      `SELECT sponsorId, COALESCE(SUM(amount), 0) as total
+       FROM income
+       WHERE madrasaId = ? AND sponsorId IS NOT NULL AND deletedAt IS NULL AND date LIKE ?
+       GROUP BY sponsorId;`,
+      madrasaId,
+      `${datePrefix}%`
+    );
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      map[r.sponsorId] = r.total;
+    }
+    return map;
+  }
+
   async getStudentFeesByMonth(
     madrasaId: string,
     year: number,

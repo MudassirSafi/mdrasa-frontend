@@ -14,13 +14,14 @@ export interface GlobalAppConfig {
 }
 
 export const DEFAULT_SUPPORT_WHATSAPP = '03319613655';
+export const SECONDARY_SUPPORT_WHATSAPP = '03371322889';
 
 export const DEFAULT_APP_CONFIG: GlobalAppConfig = {
   maintenanceMode: false,
   maintenanceMessageEn: 'Scheduled maintenance is in progress. Please check back shortly.',
   maintenanceMessageUr: 'نظام کی مرمت جاری ہے۔ براہ کرم تھوڑی دیر بعد دوبارہ کوشش کریں۔',
   minAppVersion: '1.0.0',
-  allowNewSignups: true,
+  allowNewSignups: false,
   announcementEn: '',
   announcementUr: '',
   supportWhatsApp: DEFAULT_SUPPORT_WHATSAPP,
@@ -62,7 +63,7 @@ function mergeConfig(data?: Record<string, unknown>): GlobalAppConfig {
       typeof data.minAppVersion === 'string' && data.minAppVersion.trim()
         ? data.minAppVersion
         : DEFAULT_APP_CONFIG.minAppVersion,
-    allowNewSignups: data.allowNewSignups !== false,
+    allowNewSignups: data.allowNewSignups === true,
     announcementEn: typeof data.announcementEn === 'string' ? data.announcementEn.trim() : '',
     announcementUr: typeof data.announcementUr === 'string' ? data.announcementUr.trim() : '',
     supportWhatsApp:

@@ -27,7 +27,11 @@ import {
   mapFirebaseAuthError,
 } from '../src/features/auth/auth.schema';
 import { changeLanguage, translateValidationMessage, useRTL } from '../src/i18n';
-import { useAppConfig, formatWhatsAppUrl } from '../src/services/appConfig.context';
+import {
+  useAppConfig,
+  formatWhatsAppUrl,
+  SECONDARY_SUPPORT_WHATSAPP,
+} from '../src/services/appConfig.context';
 import type { AppLanguage } from '../src/database/schema';
 
 export default function LoginScreen() {
@@ -46,6 +50,7 @@ export default function LoginScreen() {
   } = useAuth();
   const { config: appConfig } = useAppConfig();
   const supportPhone = appConfig.supportWhatsApp || '03319613655';
+  const secondaryPhone = SECONDARY_SUPPORT_WHATSAPP;
 
   const [mode, setMode] = useState<'SIGN_IN' | 'SIGN_UP'>('SIGN_IN');
   const signupsClosed = mode === 'SIGN_UP' && !appConfig.allowNewSignups;
@@ -296,16 +301,25 @@ export default function LoginScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <Text
-                  style={[styles.modeTabText, mode === 'SIGN_UP' && styles.modeTabTextActive]}
-                >
-                  {t('auth.createAccount')}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  {!appConfig.allowNewSignups && (
+                    <Ionicons
+                      name="lock-closed"
+                      size={12}
+                      color={mode === 'SIGN_UP' ? colors.primary : colors.textMuted}
+                    />
+                  )}
+                  <Text
+                    style={[styles.modeTabText, mode === 'SIGN_UP' && styles.modeTabTextActive]}
+                  >
+                    {t('auth.createAccount')}
+                  </Text>
+                </View>
               </TouchableOpacity>
             </View>
           )}
 
-          {/* Registrations Closed Card (when Super Admin disables Allow New Registrations) */}
+          {/* Registrations Closed Card (Admin-only registration) */}
           {signupsClosed ? (
             <View style={styles.closedBox}>
               <View style={styles.closedIconWrap}>
@@ -315,7 +329,7 @@ export default function LoginScreen() {
                 {t('auth.registrationsClosedTitle')}
               </Text>
               <Text style={[styles.closedDesc, urduTextStyle]}>
-                {t('auth.registrationsClosedDesc', { phone: supportPhone })}
+                {t('auth.registrationsClosedDesc')}
               </Text>
 
               <TouchableOpacity
@@ -324,7 +338,7 @@ export default function LoginScreen() {
                   Linking.openURL(
                     formatWhatsAppUrl(
                       supportPhone,
-                      'Assalam-o-Alaikum, I want to register my Madrasa in Madrasa Manager App.'
+                      'Assalam-o-Alaikum, I want to register my Madrasa in MedvoNizam App.'
                     )
                   )
                 }
@@ -337,13 +351,30 @@ export default function LoginScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.callCta}
-                onPress={() => Linking.openURL(`tel:${supportPhone}`)}
+                style={styles.whatsappCta}
+                onPress={() =>
+                  Linking.openURL(
+                    formatWhatsAppUrl(
+                      secondaryPhone,
+                      'Assalam-o-Alaikum, I want to register my Madrasa in MedvoNizam App.'
+                    )
+                  )
+                }
                 activeOpacity={0.85}
               >
-                <Ionicons name="call-outline" size={16} color={colors.primary} />
-                <Text style={[styles.callCtaText, urduTextStyle]}>
-                  {t('auth.callSupport', { phone: supportPhone })}
+                <Ionicons name="logo-whatsapp" size={18} color={colors.textInverse} />
+                <Text style={[styles.whatsappCtaText, urduTextStyle]}>
+                  {t('auth.contactWhatsApp', { phone: secondaryPhone })}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.callCta, { opacity: 0.48, marginTop: 4 }]}
+                disabled
+              >
+                <Ionicons name="lock-closed-outline" size={15} color={colors.textMuted} />
+                <Text style={[styles.callCtaText, { color: colors.textMuted }, urduTextStyle]}>
+                  {t('auth.createAccount')}
                 </Text>
               </TouchableOpacity>
             </View>

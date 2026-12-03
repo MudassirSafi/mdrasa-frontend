@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius, shadows } from '../../src/theme';
-import { Button, Input, SearchBar, EmptyState, FormModal } from '../../src/components';
+import { Button, Input, SearchBar, EmptyState, FormModal, SelectDropdown } from '../../src/components';
 import { madrasaRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -403,22 +403,13 @@ export default function TeachersScreen() {
           placeholder={t('teachers.phonePlaceholder')}
           forceLTR
         />
-        <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>{t('teachers.role')}</Text>
-        <View style={styles.presetChips}>
-          {ROLE_PRESETS.map((r) => (
-            <TouchableOpacity
-              key={r}
-              style={[styles.presetChip, formData.role === r && styles.presetChipActive]}
-              onPress={() => setFormData((p) => ({ ...p, role: r }))}
-            >
-              <Text
-                style={[styles.presetChipText, formData.role === r && styles.presetChipTextActive]}
-              >
-                {translateRole(r)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <SelectDropdown
+          label={t('teachers.role')}
+          value={formData.role || 'Quran Teacher'}
+          options={ROLE_PRESETS.map((r) => ({ value: r, label: translateRole(r) }))}
+          onSelect={(val) => setFormData((p) => ({ ...p, role: val }))}
+          icon="briefcase-outline"
+        />
         <Input
           label={t('teachers.subject')}
           value={formData.subject}

@@ -95,6 +95,20 @@ export default function FinanceScreen() {
     paymentMethod: 'CASH',
     note: '',
   });
+  const [paidTeacherIds, setPaidTeacherIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (activeModal !== 'SALARY' || !salaryForm.salaryMonth) return;
+    transactionRepository
+      .getPaidTeacherIdsForMonth(activeMadrasaId, salaryForm.salaryMonth)
+      .then((ids) => {
+        setPaidTeacherIds(ids);
+        if (salaryForm.teacherId && ids.includes(salaryForm.teacherId)) {
+          setSalaryForm((p) => ({ ...p, teacherId: '', amount: 0 }));
+        }
+      })
+      .catch(() => {});
+  }, [activeModal, salaryForm.salaryMonth, activeMadrasaId]);
 
   const loadFinanceData = useCallback(async () => {
     try {
@@ -111,7 +125,7 @@ export default function FinanceScreen() {
           ? transactionRepository.calculateYearTotals(activeMadrasaId, year)
           : transactionRepository.calculateMonthTotals(activeMadrasaId, year, month),
         transactionRepository.getOverallBalance(activeMadrasaId),
-        teacherRepository.getActiveTeachersWithSalaries(activeMadrasaId),
+        teacherRepository.getTeachersByMadrasa(activeMadrasaId, 'ACTIVE'),
       ]);
 
       if (madrasa?.currency) setCurrency(madrasa.currency);
@@ -314,8 +328,15 @@ export default function FinanceScreen() {
       await loadFinanceData();
       await refreshStats();
     } catch (e) {
-      console.error('Failed to record salary payout:', e);
-      Alert.alert(t('common.error'), t('finance.saveSalaryError'));
+      if (e instanceof Error && e.message === 'SALARY_ALREADY_PAID') {
+        Alert.alert(
+          t('common.error'),
+          t('finance.salaryAlreadyPaid', { month: salaryForm.salaryMonth })
+        );
+      } else {
+        console.error('Failed to record salary payout:', e);
+        Alert.alert(t('common.error'), t('finance.saveSalaryError'));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -886,52 +907,54 @@ export default function FinanceScreen() {
         title={t('finance.paySalary')}
         onClose={() => setActiveModal('NONE')}
       >
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.selectTeacher')}
-              </Text>
+              <SelectDropdown
+                label={t('finance.salaryMonth')}
+                icon="calendar-outline"
+                value={salaryForm.salaryMonth}
+                options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => ({
+                  value: `${year}-${String(m).padStart(2, '0')}`,
+                  label: `${t(`common.monthsShort.${m}` as const)} ${year}`,
+                }))}
+                onSelect={(val) => setSalaryForm((p) => ({ ...p, salaryMonth: val }))}
+                error={errors.salaryMonth}
+              />
+
               {activeTeachers.length === 0 ? (
                 <Text style={[styles.noTeachersAlert, { textAlign }, urduTextStyle]}>
                   {t('finance.noActiveTeachers')}
                 </Text>
               ) : (
-                <View style={styles.presetChips}>
-                  {activeTeachers.map((tch) => (
-                    <TouchableOpacity
-                      key={tch.id}
-                      style={[
-                        styles.presetChip,
-                        salaryForm.teacherId === tch.id && styles.presetChipActive,
-                      ]}
-                      onPress={() =>
-                        setSalaryForm((p) => ({
-                          ...p,
-                          teacherId: tch.id,
-                          amount: tch.salary || 0,
-                        }))
-                      }
-                    >
-                      <Text
-                        style={[
-                          styles.presetChipText,
-                          salaryForm.teacherId === tch.id && styles.presetChipTextActive,
-                        ]}
-                      >
-                        {tch.name} ({formatCurrency(tch.salary || 0, currency)})
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                <SelectDropdown
+                  label={t('finance.selectTeacher')}
+                  icon="person-outline"
+                  placeholder={t('finance.selectStaffPlaceholder')}
+                  value={salaryForm.teacherId}
+                  options={activeTeachers.map((tch) => {
+                    const isPaid = paidTeacherIds.includes(tch.id);
+                    const roleKey = tch.role ? `teachers.roles.${tch.role}` : '';
+                    const roleLabel =
+                      tch.role && t(roleKey) !== roleKey ? t(roleKey) : tch.role || '';
+                    return {
+                      value: tch.id,
+                      label: tch.name,
+                      subtitle: [roleLabel, formatCurrency(tch.salary || 0, currency)]
+                        .filter(Boolean)
+                        .join(' • '),
+                      badge: isPaid ? t('finance.paidBadge') : undefined,
+                      disabled: isPaid,
+                    };
+                  })}
+                  onSelect={(val) => {
+                    const picked = activeTeachers.find((tItem) => tItem.id === val);
+                    setSalaryForm((p) => ({
+                      ...p,
+                      teacherId: val,
+                      amount: picked?.salary || 0,
+                    }));
+                  }}
+                  error={errors.teacherId}
+                />
               )}
-              {errors.teacherId ? <Text style={styles.errorText}>{errors.teacherId}</Text> : null}
-
-              <Input
-                label={t('finance.salaryMonth')}
-                value={salaryForm.salaryMonth}
-                onChangeText={(val) => setSalaryForm((p) => ({ ...p, salaryMonth: val }))}
-                placeholder="YYYY-MM"
-                error={errors.salaryMonth}
-                forceLTR
-              />
 
               <Input
                 label={`${t('finance.amount')} (${currency})`}

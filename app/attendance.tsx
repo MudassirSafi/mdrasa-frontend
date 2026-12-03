@@ -217,14 +217,16 @@ export default function AttendanceScreen() {
   const dailyCounts = useMemo(() => {
     let present = 0;
     let absent = 0;
+    let leave = 0;
     let unmarked = 0;
     for (const s of filteredStudents) {
       const st = dailyMap[s.id];
       if (st === 'PRESENT') present += 1;
       else if (st === 'ABSENT') absent += 1;
+      else if (st === 'LEAVE') leave += 1;
       else unmarked += 1;
     }
-    return { present, absent, unmarked };
+    return { present, absent, leave, unmarked };
   }, [filteredStudents, dailyMap]);
 
   const shiftDate = (deltaDays: number) => {
@@ -396,6 +398,7 @@ export default function AttendanceScreen() {
     const status = dailyMap[item.id];
     const isPresent = status === 'PRESENT';
     const isAbsent = status === 'ABSENT';
+    const isLeave = status === 'LEAVE';
 
     return (
       <View
@@ -403,6 +406,7 @@ export default function AttendanceScreen() {
           styles.tableRow,
           isPresent && styles.rowPresent,
           isAbsent && styles.rowAbsent,
+          isLeave && styles.rowLeave,
         ]}
       >
         <View
@@ -410,6 +414,7 @@ export default function AttendanceScreen() {
             styles.serialCell,
             isPresent && styles.serialPresent,
             isAbsent && styles.serialAbsent,
+            isLeave && styles.serialLeave,
           ]}
         >
           <Text
@@ -417,6 +422,7 @@ export default function AttendanceScreen() {
               styles.serialText,
               isPresent && styles.serialTextPresent,
               isAbsent && styles.serialTextAbsent,
+              isLeave && styles.serialTextLeave,
             ]}
           >
             {index + 1}
@@ -460,6 +466,20 @@ export default function AttendanceScreen() {
           >
             <Text style={[styles.statusBtnText, isAbsent && styles.statusBtnTextActive]}>
               {t('attendance.shortA')}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.statusBtn,
+              isLeave ? styles.btnLeaveActive : styles.btnLeaveIdle,
+            ]}
+            onPress={() => handleMarkSingle(item.id, 'LEAVE')}
+            disabled={!canEdit}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.statusBtnText, isLeave && styles.statusBtnTextActive]}>
+              {t('attendance.shortL')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -512,6 +532,7 @@ export default function AttendanceScreen() {
         <View style={styles.summaryStatsCell}>
           <Text style={styles.summaryPresent}>{st.present}</Text>
           <Text style={styles.summaryAbsent}>{st.absent}</Text>
+          <Text style={styles.summaryLeave}>{st.leave}</Text>
           <View style={[styles.pctBadge, { backgroundColor: pctBg }]}>
             <Text style={[styles.pctText, { color: pctColor }]}>
               {st.totalMarked > 0 ? `${st.percentage}%` : '—'}
@@ -812,6 +833,12 @@ export default function AttendanceScreen() {
                   {t('attendance.absent')}: {dailyCounts.absent}
                 </Text>
               </View>
+              <View style={[styles.stripPill, { backgroundColor: colors.warningLight }]}>
+                <View style={[styles.dot, { backgroundColor: colors.warning }]} />
+                <Text style={[styles.stripText, { color: '#B45309' }, urduTextStyle]}>
+                  {t('attendance.leave')}: {dailyCounts.leave}
+                </Text>
+              </View>
               <View style={[styles.stripPill, { backgroundColor: colors.surfaceSubtle }]}>
                 <View style={[styles.dot, { backgroundColor: colors.textMuted }]} />
                 <Text style={[styles.stripText, { color: colors.textSecondary }, urduTextStyle]}>
@@ -831,22 +858,28 @@ export default function AttendanceScreen() {
             </Text>
             {tab === 'DAILY' ? (
               <View style={styles.actionCell}>
-                <Text style={[styles.thText, { width: 42, textAlign: 'center' }]}>
+                <Text style={[styles.thText, { width: 34, textAlign: 'center' }]}>
                   {t('attendance.shortP')}
                 </Text>
-                <Text style={[styles.thText, { width: 42, textAlign: 'center' }]}>
+                <Text style={[styles.thText, { width: 34, textAlign: 'center' }]}>
                   {t('attendance.shortA')}
+                </Text>
+                <Text style={[styles.thText, { width: 34, textAlign: 'center' }]}>
+                  {t('attendance.shortL')}
                 </Text>
               </View>
             ) : (
               <View style={styles.summaryStatsCell}>
-                <Text style={[styles.thText, { width: 30, textAlign: 'center' }]}>
+                <Text style={[styles.thText, { width: 26, textAlign: 'center' }]}>
                   {t('attendance.shortP')}
                 </Text>
-                <Text style={[styles.thText, { width: 30, textAlign: 'center' }]}>
+                <Text style={[styles.thText, { width: 26, textAlign: 'center' }]}>
                   {t('attendance.shortA')}
                 </Text>
-                <Text style={[styles.thText, { width: 48, textAlign: 'center' }]}>
+                <Text style={[styles.thText, { width: 26, textAlign: 'center' }]}>
+                  {t('attendance.shortL')}
+                </Text>
+                <Text style={[styles.thText, { width: 44, textAlign: 'center' }]}>
                   {t('attendance.colPercent')}
                 </Text>
               </View>
@@ -1220,6 +1253,13 @@ const styles = StyleSheet.create({
   serialAbsent: {
     backgroundColor: '#FECACA',
   },
+  serialLeave: {
+    backgroundColor: '#FDE68A',
+  },
+  rowLeave: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
   serialText: {
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
@@ -1230,6 +1270,9 @@ const styles = StyleSheet.create({
   },
   serialTextAbsent: {
     color: '#B91C1C',
+  },
+  serialTextLeave: {
+    color: '#B45309',
   },
   studentCell: {
     flex: 1,
@@ -1248,10 +1291,10 @@ const styles = StyleSheet.create({
   actionCell: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   statusBtn: {
-    width: 42,
+    width: 34,
     height: 34,
     borderRadius: radius.md,
     alignItems: 'center',
@@ -1264,7 +1307,7 @@ const styles = StyleSheet.create({
   },
   btnPresentActive: {
     backgroundColor: colors.success,
-    borderColor: '#15803D',
+    borderColor: '#0F766E',
   },
   btnAbsentIdle: {
     backgroundColor: colors.surface,
@@ -1273,6 +1316,14 @@ const styles = StyleSheet.create({
   btnAbsentActive: {
     backgroundColor: colors.error,
     borderColor: '#B91C1C',
+  },
+  btnLeaveIdle: {
+    backgroundColor: colors.surface,
+    borderColor: '#FCD34D',
+  },
+  btnLeaveActive: {
+    backgroundColor: colors.warning,
+    borderColor: '#B45309',
   },
   statusBtnText: {
     fontSize: typography.sizes.sm,
@@ -1286,6 +1337,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  summaryLeave: {
+    width: 26,
+    textAlign: 'center',
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.bold,
+    color: '#B45309',
   },
   summaryPresent: {
     width: 30,

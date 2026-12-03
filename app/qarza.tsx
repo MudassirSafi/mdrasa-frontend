@@ -10,14 +10,16 @@ import {
   Linking,
   Switch,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius, shadows } from '../src/theme';
-import { Button, Input, SearchBar, EmptyState, FormModal } from '../src/components';
+import { Button, Input, SearchBar, EmptyState, FormModal, SelectDropdown } from '../src/components';
 import {
   qarzaRepository,
   madrasaRepository,
@@ -28,6 +30,7 @@ import { useAuth } from '../src/features/auth/auth.context';
 import { useSyncContext } from '../src/sync/sync.context';
 import { formatCurrency, useRTL } from '../src/i18n';
 import { exportQarzaPdf } from '../src/services/pdfReports';
+import { cancelQarzaReminder, scheduleQarzaReminder } from '../src/services/notifications';
 import { PAYMENT_METHODS } from '../src/features/finance/transaction.schema';
 import type {
   MadrasaModel,
@@ -77,6 +80,7 @@ export default function QarzaScreen() {
   const [purpose, setPurpose] = useState<string>('Bills & Utilities');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState('');
+  const [showDueDatePicker, setShowDueDatePicker] = useState(false);
   const [note, setNote] = useState('');
   const [syncToCashIncome, setSyncToCashIncome] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -205,6 +209,7 @@ export default function QarzaScreen() {
     try {
       const now = new Date().toISOString();
       if (editingItem) {
+        const cleanDue = dueDate.trim() || undefined;
         await qarzaRepository.updateQarza({
           ...editingItem,
           lenderName: lenderName.trim(),
@@ -212,13 +217,26 @@ export default function QarzaScreen() {
           amount: numAmount,
           purpose,
           date: date.trim() || now.split('T')[0],
-          dueDate: dueDate.trim() || undefined,
+          dueDate: cleanDue,
           note: note.trim() || undefined,
           updatedBy: user?.uid || 'admin',
         });
+        const remaining = Math.max(0, numAmount - editingItem.paidAmount);
+        if (cleanDue && remaining > 0) {
+          await scheduleQarzaReminder({
+            qarzaId: editingItem.id,
+            lenderName: lenderName.trim(),
+            remainingAmount: remaining,
+            currency,
+            dueDate: cleanDue,
+          });
+        } else {
+          await cancelQarzaReminder(editingItem.id);
+        }
       } else {
         const qarzaId = Crypto.randomUUID();
         const borrowDate = date.trim() || now.split('T')[0];
+        const cleanDue = dueDate.trim() || undefined;
         await qarzaRepository.createQarza({
           id: qarzaId,
           madrasaId: activeMadrasaId,
@@ -228,7 +246,7 @@ export default function QarzaScreen() {
           paidAmount: 0,
           purpose,
           date: borrowDate,
-          dueDate: dueDate.trim() || undefined,
+          dueDate: cleanDue,
           status: 'OPEN',
           note: note.trim() || undefined,
           updatedBy: user?.uid || 'admin',
@@ -236,6 +254,16 @@ export default function QarzaScreen() {
           createdAt: now,
           updatedAt: now,
         });
+
+        if (cleanDue) {
+          await scheduleQarzaReminder({
+            qarzaId,
+            lenderName: lenderName.trim(),
+            remainingAmount: numAmount,
+            currency,
+            dueDate: cleanDue,
+          });
+        }
 
         if (syncToCashIncome) {
           await transactionRepository.createIncome({
@@ -305,6 +333,19 @@ export default function QarzaScreen() {
         });
       }
 
+      const nextRemaining = Math.max(0, returningItem.amount - (returningItem.paidAmount + repayment.amount));
+      if (nextRemaining <= 0) {
+        await cancelQarzaReminder(returningItem.id);
+      } else if (returningItem.dueDate) {
+        await scheduleQarzaReminder({
+          qarzaId: returningItem.id,
+          lenderName: returningItem.lenderName,
+          remainingAmount: nextRemaining,
+          currency,
+          dueDate: returningItem.dueDate,
+        });
+      }
+
       setReturningItem(null);
       await loadData();
       await refreshStats();
@@ -327,6 +368,7 @@ export default function QarzaScreen() {
           style: 'destructive',
           onPress: async () => {
             await qarzaRepository.softDeleteQarza(item.id, user?.uid);
+            await cancelQarzaReminder(item.id);
             setDetailItem(null);
             await loadData();
             await refreshStats();
@@ -606,23 +648,16 @@ export default function QarzaScreen() {
           keyboardType="numeric"
         />
 
-        <Text style={[styles.fieldLabel, { textAlign }, urduTextStyle]}>{t('qarza.purpose')}</Text>
-        <View style={styles.chipGrid}>
-          {PURPOSE_PRESETS.map((p) => {
-            const selected = purpose === p;
-            return (
-              <TouchableOpacity
-                key={p}
-                style={[styles.presetChip, selected && styles.presetChipActive]}
-                onPress={() => setPurpose(p)}
-              >
-                <Text style={[styles.presetChipText, selected && styles.presetChipTextActive, urduTextStyle]}>
-                  {translatePurpose(p)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <SelectDropdown
+          label={t('qarza.purpose')}
+          icon="pricetag-outline"
+          value={purpose}
+          options={PURPOSE_PRESETS.map((p) => ({
+            value: p,
+            label: translatePurpose(p),
+          }))}
+          onSelect={setPurpose}
+        />
 
         <Input
           label={t('qarza.date')}
@@ -631,13 +666,90 @@ export default function QarzaScreen() {
           placeholder="YYYY-MM-DD"
           forceLTR
         />
-        <Input
-          label={t('qarza.dueDate')}
-          value={dueDate}
-          onChangeText={setDueDate}
-          placeholder="YYYY-MM-DD"
-          forceLTR
-        />
+
+        {/* Professional Expected Return Date Picker + Device Notification */}
+        <View style={{ marginBottom: spacing.md }}>
+          <Text style={[styles.fieldLabel, { textAlign }, urduTextStyle]}>
+            {t('qarza.dueDate')}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <TouchableOpacity
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.sm,
+                backgroundColor: colors.surfaceSubtle,
+                borderWidth: 1,
+                borderColor: dueDate ? colors.primary : colors.border,
+                borderRadius: radius.md,
+                paddingHorizontal: spacing.md,
+                paddingVertical: 12,
+              }}
+              onPress={() => setShowDueDatePicker(true)}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={dueDate ? colors.primary : colors.textSecondary}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: typography.sizes.md,
+                  fontWeight: dueDate ? typography.weights.semibold : typography.weights.regular,
+                  color: dueDate ? colors.text : colors.textMuted,
+                }}
+              >
+                {dueDate
+                  ? (() => {
+                      const [yy, mm, dd] = dueDate.split('-').map(Number);
+                      if (!yy || !mm || !dd) return dueDate;
+                      return `${String(dd).padStart(2, '0')} ${t(`common.monthsShort.${mm}` as const)} ${yy}`;
+                    })()
+                  : 'Select Return Date'}
+              </Text>
+              {dueDate ? (
+                <Ionicons name="notifications-outline" size={16} color={colors.secondary} />
+              ) : null}
+            </TouchableOpacity>
+            {dueDate ? (
+              <TouchableOpacity
+                onPress={() => setDueDate('')}
+                style={{
+                  padding: 12,
+                  borderRadius: radius.md,
+                  backgroundColor: colors.errorLight,
+                }}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="close" size={18} color={colors.error} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          {showDueDatePicker && (
+            <DateTimePicker
+              value={
+                dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate)
+                  ? new Date(`${dueDate}T09:00:00`)
+                  : new Date()
+              }
+              mode="date"
+              display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              minimumDate={new Date()}
+              onChange={(event: DateTimePickerEvent, selected?: Date) => {
+                if (Platform.OS !== 'ios') setShowDueDatePicker(false);
+                if (event.type === 'set' && selected) {
+                  const y = selected.getFullYear();
+                  const m = String(selected.getMonth() + 1).padStart(2, '0');
+                  const d = String(selected.getDate()).padStart(2, '0');
+                  setDueDate(`${y}-${m}-${d}`);
+                }
+              }}
+            />
+          )}
+        </View>
         <Input
           label={t('qarza.note')}
           value={note}

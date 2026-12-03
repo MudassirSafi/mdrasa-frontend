@@ -24,7 +24,8 @@
         "INTERNET",
         "ACCESS_NETWORK_STATE",
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#013E45",
@@ -63,9 +64,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Madrasa Manager uses your location to verify your madrasa's address and display it accurately in the admin directory."
+          "locationWhenInUsePermission": "MedvoNizam uses your location to verify your madrasa's address and display it accurately in the admin directory."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-notifications"
     ],
     "extra": {
       "router": {},

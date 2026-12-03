@@ -23,5 +23,8 @@
   "colStudent": "Student / F.Name",
   "colFee": "Fee",
   "unpaid": "Unpaid",
-  "paid": "Paid"
+  "paid": "Paid",
+  "selectMonth": "Fee Month",
+  "beforeAdmission": "Before Admission",
+  "allFeesPaid": "All Fees Paid ✓"
 }

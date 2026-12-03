@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, typography, radius } from '../theme';
 import { useRTL } from '../i18n';
@@ -7,6 +7,9 @@ import { useRTL } from '../i18n';
 export interface DropdownOption {
   value: string;
   label: string;
+  subtitle?: string;
+  badge?: string;
+  disabled?: boolean;
 }
 
 interface SelectDropdownProps {
@@ -67,9 +70,10 @@ export function SelectDropdown({
       </TouchableOpacity>
 
       {open && (
-        <View style={styles.menu}>
+        <ScrollView style={styles.menu} nestedScrollEnabled>
           {options.map((opt, idx) => {
             const selected = opt.value === value;
+            const isDisabled = Boolean(opt.disabled);
             return (
               <TouchableOpacity
                 key={opt.value}
@@ -77,31 +81,62 @@ export function SelectDropdown({
                   styles.menuItem,
                   idx > 0 && styles.menuItemBorder,
                   selected && styles.menuItemActive,
+                  isDisabled && styles.menuItemDisabled,
                 ]}
                 onPress={() => {
+                  if (isDisabled) return;
                   onSelect(opt.value);
                   setOpen(false);
                 }}
+                disabled={isDisabled}
                 activeOpacity={0.75}
               >
-                <Text
-                  style={[
-                    styles.menuItemText,
-                    selected && styles.menuItemTextActive,
-                    { textAlign },
-                    urduTextStyle,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {opt.label}
-                </Text>
-                {selected && (
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.menuItemText,
+                      selected && styles.menuItemTextActive,
+                      isDisabled && styles.menuItemTextDisabled,
+                      { textAlign },
+                      urduTextStyle,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {opt.label}
+                  </Text>
+                  {opt.subtitle ? (
+                    <Text
+                      style={[styles.menuItemSubtitle, { textAlign }, urduTextStyle]}
+                      numberOfLines={1}
+                    >
+                      {opt.subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                {opt.badge ? (
+                  <View
+                    style={[
+                      styles.badgePill,
+                      isDisabled ? styles.badgePillMuted : styles.badgePillPrimary,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.badgePillText,
+                        isDisabled ? styles.badgePillTextMuted : styles.badgePillTextPrimary,
+                      ]}
+                    >
+                      {opt.badge}
+                    </Text>
+                  </View>
+                ) : null}
+                {selected && !isDisabled && (
                   <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
                 )}
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       )}
 
       {error ? <Text style={[styles.errorText, { textAlign }]}>{error}</Text> : null}
@@ -148,6 +183,7 @@ const styles = StyleSheet.create({
   },
   menu: {
     marginTop: 6,
+    maxHeight: 240,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -169,14 +205,46 @@ const styles = StyleSheet.create({
   menuItemActive: {
     backgroundColor: colors.primaryLight,
   },
+  menuItemDisabled: {
+    backgroundColor: colors.surfaceSubtle,
+    opacity: 0.62,
+  },
   menuItemText: {
-    flex: 1,
     fontSize: typography.sizes.sm + 1,
     color: colors.text,
   },
   menuItemTextActive: {
     fontWeight: typography.weights.bold,
     color: colors.primaryDark,
+  },
+  menuItemTextDisabled: {
+    color: colors.textMuted,
+  },
+  menuItemSubtitle: {
+    fontSize: typography.sizes.xs,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  badgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  badgePillPrimary: {
+    backgroundColor: colors.primaryLight,
+  },
+  badgePillMuted: {
+    backgroundColor: colors.border,
+  },
+  badgePillText: {
+    fontSize: 10,
+    fontWeight: typography.weights.bold,
+  },
+  badgePillTextPrimary: {
+    color: colors.primaryDark,
+  },
+  badgePillTextMuted: {
+    color: colors.textSecondary,
   },
   errorText: {
     fontSize: typography.sizes.xs,

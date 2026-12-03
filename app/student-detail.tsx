@@ -15,9 +15,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius, shadows } from '../src/theme';
-import { Badge, Button, Card, FormModal, Input } from '../src/components';
+import { Badge, Button, Card, FormModal, Input, SelectDropdown } from '../src/components';
 import {
   attendanceRepository,
+  feesRepository,
   madrasaRepository,
   studentRepository,
   transactionRepository,
@@ -27,7 +28,7 @@ import { useSyncContext } from '../src/sync/sync.context';
 import { formatCurrency, translateValidationMessage, useRTL } from '../src/i18n';
 import { studentSchema, type StudentFormData } from '../src/features/students/student.schema';
 import { PAYMENT_METHODS } from '../src/features/finance/transaction.schema';
-import type { AttendanceStatus, IncomeModel, StudentModel } from '../src/database/schema';
+import type { AttendanceStatus, StudentFeeModel, StudentModel } from '../src/database/schema';
 
 const PROGRAM_PRESETS = ['Hifz', 'Nazra', 'Tajweed', 'Dars-e-Nizami', 'Primary'] as const;
 
@@ -86,6 +87,7 @@ export default function StudentDetailScreen() {
   const [todayAttendance, setTodayAttendance] = useState<AttendanceStatus | null>(null);
   const [monthAtt, setMonthAtt] = useState({ present: 0, absent: 0, leave: 0 });
   const [monthFeePaid, setMonthFeePaid] = useState(0);
+  const [studentYearFees, setStudentYearFees] = useState<StudentFeeModel[]>([]);
 
   // Edit Modal
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -105,6 +107,7 @@ export default function StudentDetailScreen() {
 
   // Record Fee Modal
   const [isFeeOpen, setIsFeeOpen] = useState(false);
+  const [feeMonth, setFeeMonth] = useState<number>(currentMonth);
   const [feeAmount, setFeeAmount] = useState('');
   const [feeMethod, setFeeMethod] = useState<(typeof PAYMENT_METHODS)[number]>('CASH');
   const [feeNote, setFeeNote] = useState('');
@@ -115,21 +118,25 @@ export default function StudentDetailScreen() {
       return;
     }
     try {
-      const [m, rec, todayMap, attSum, feesMap] = await Promise.all([
+      const [m, rec, todayMap, attSum, feesMap, yearFees] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
         studentRepository.findById(id),
         attendanceRepository.getAttendanceForDate(activeMadrasaId, today),
         attendanceRepository.getStudentMonthlySummary(activeMadrasaId, id, currentYear, currentMonth),
         transactionRepository.getStudentFeesByMonth(activeMadrasaId, currentYear, currentMonth),
+        feesRepository.getFeesForYear(activeMadrasaId, currentYear),
       ]);
       if (m?.currency) setCurrency(m.currency);
       setStudent(rec && !rec.deletedAt ? rec : null);
       setTodayAttendance(todayMap[id] ?? null);
       setMonthAtt({ present: attSum.present, absent: attSum.absent, leave: attSum.leave });
+      const mine = yearFees.filter((f) => f.studentId === id);
+      setStudentYearFees(mine);
       if (rec) {
-        const fee =
+        const currentMonthRec = mine.find((f) => f.month === currentMonth);
+        const legacyFee =
           feesMap[rec.id] || feesMap[`name:${rec.fullName.trim().toLowerCase()}`] || 0;
-        setMonthFeePaid(fee);
+        setMonthFeePaid(currentMonthRec ? currentMonthRec.amount : legacyFee);
       }
     } catch (err) {
       console.error('Failed to load student detail:', err);
@@ -215,6 +222,55 @@ export default function StudentDetailScreen() {
     }
   };
 
+  // Admission-aware & paid-month-aware fee eligibility for the current year
+  const feeMonthState = React.useMemo(() => {
+    const paidSet = new Set(studentYearFees.map((f) => f.month));
+    let admYear = 0;
+    let admMonth = 1;
+    if (student?.admissionDate && /^\d{4}-\d{2}/.test(student.admissionDate)) {
+      const parts = student.admissionDate.split('-').map(Number);
+      admYear = parts[0] || 0;
+      admMonth = parts[1] || 1;
+    }
+
+    const options = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => {
+      const isBeforeAdmission =
+        admYear > currentYear || (admYear === currentYear && m < admMonth);
+      const isPaid = paidSet.has(m);
+      return {
+        month: m,
+        value: String(m),
+        label: `${t(`common.monthsShort.${m}` as const)} ${currentYear}`,
+        isPaid,
+        isBeforeAdmission,
+        disabled: isPaid || isBeforeAdmission,
+        badge: isPaid
+          ? t('finance.paidBadge')
+          : isBeforeAdmission
+          ? t('fees.beforeAdmission')
+          : undefined,
+      };
+    });
+
+    const unpaidEligible = options.filter((o) => !o.disabled);
+    const allEligiblePaid = unpaidEligible.length === 0;
+    const defaultMonth =
+      unpaidEligible.find((o) => o.month === currentMonth)?.month ??
+      unpaidEligible[0]?.month ??
+      currentMonth;
+
+    return { options, unpaidEligible, allEligiblePaid, defaultMonth };
+  }, [studentYearFees, student?.admissionDate, currentYear, currentMonth, t]);
+
+  const handleOpenFeeModal = () => {
+    if (feeMonthState.allEligiblePaid) return;
+    setFeeMonth(feeMonthState.defaultMonth);
+    setFeeAmount('');
+    setFeeMethod('CASH');
+    setFeeNote('');
+    setIsFeeOpen(true);
+  };
+
   const handleRecordFee = async () => {
     if (!student) return;
     const amount = Number(feeAmount);
@@ -222,33 +278,37 @@ export default function StudentDetailScreen() {
       Alert.alert(t('common.error'), t('validation.amountPositive'));
       return;
     }
+    const chosen = feeMonthState.options.find((o) => o.month === feeMonth);
+    if (!chosen || chosen.disabled) {
+      Alert.alert(t('common.error'), t('fees.duplicateError'));
+      return;
+    }
     setSubmitting(true);
     try {
-      const now = new Date().toISOString();
-      const tx: IncomeModel = {
-        id: Crypto.randomUUID(),
+      await feesRepository.recordMonthlyFee({
         madrasaId: activeMadrasaId,
-        amount,
-        category: 'Student Fees',
         studentId: student.id,
-        receivedFrom: student.fullName,
-        date: today,
+        studentName: student.fullName,
+        year: currentYear,
+        month: feeMonth,
+        amount,
+        paidDate: today,
         paymentMethod: feeMethod,
-        note: feeNote.trim() || `${student.fullName} — ${today.slice(0, 7)}`,
-        createdBy: user?.uid || 'admin',
-        syncStatus: 'PENDING',
-        createdAt: now,
-        updatedAt: now,
-      };
-      await transactionRepository.createIncome(tx);
+        note: feeNote.trim() || undefined,
+        actorId: user?.uid || 'admin',
+      });
       setIsFeeOpen(false);
       setFeeAmount('');
       setFeeNote('');
       await loadStudent();
       await refreshStats();
       Alert.alert(t('common.success'), t('students.feeRecordedSuccess'));
-    } catch {
-      Alert.alert(t('common.error'), t('finance.saveIncomeError'));
+    } catch (err) {
+      if (err instanceof Error && err.message === 'DUPLICATE_MONTH_FEE') {
+        Alert.alert(t('common.error'), t('fees.duplicateError'));
+      } else {
+        Alert.alert(t('common.error'), t('finance.saveIncomeError'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -409,7 +469,7 @@ export default function StudentDetailScreen() {
               </Text>
               <Text style={styles.attSummaryText}>
                 {t('students.present')}: {monthAtt.present} • {t('students.absent')}:{' '}
-                {monthAtt.absent}
+                {monthAtt.absent} • {t('students.leave')}: {monthAtt.leave}
               </Text>
             </View>
 
@@ -452,9 +512,18 @@ export default function StudentDetailScreen() {
               </View>
               {canEdit && (
                 <Button
-                  title={t('students.recordFee')}
-                  icon="cash-outline"
-                  onPress={() => setIsFeeOpen(true)}
+                  title={
+                    feeMonthState.allEligiblePaid
+                      ? t('fees.allFeesPaid')
+                      : t('students.recordFee')
+                  }
+                  icon={
+                    feeMonthState.allEligiblePaid
+                      ? 'checkmark-circle-outline'
+                      : 'cash-outline'
+                  }
+                  onPress={handleOpenFeeModal}
+                  disabled={feeMonthState.allEligiblePaid}
                   style={styles.feeBtn}
                 />
               )}
@@ -597,6 +666,13 @@ export default function StudentDetailScreen() {
         title={t('students.recordFee')}
         onClose={() => setIsFeeOpen(false)}
       >
+        <SelectDropdown
+          label={t('fees.selectMonth')}
+          icon="calendar-outline"
+          value={String(feeMonth)}
+          options={feeMonthState.options}
+          onSelect={(val) => setFeeMonth(Number(val))}
+        />
         <Input
           label={`${t('finance.amount')} (${currency})`}
           value={feeAmount}
@@ -604,24 +680,16 @@ export default function StudentDetailScreen() {
           keyboardType="numeric"
           placeholder="0"
         />
-        <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-          {t('finance.paymentMethod')}
-        </Text>
-        <View style={styles.presetChips}>
-          {PAYMENT_METHODS.map((m) => (
-            <TouchableOpacity
-              key={m}
-              style={[styles.presetChip, feeMethod === m && styles.presetChipActive]}
-              onPress={() => setFeeMethod(m)}
-            >
-              <Text
-                style={[styles.presetChipText, feeMethod === m && styles.presetChipTextActive]}
-              >
-                {t(`finance.methods.${m}` as const)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <SelectDropdown
+          label={t('finance.paymentMethod')}
+          icon="card-outline"
+          value={feeMethod}
+          options={PAYMENT_METHODS.map((m) => ({
+            value: m,
+            label: t(`finance.methods.${m}` as const),
+          }))}
+          onSelect={(val) => setFeeMethod(val as (typeof PAYMENT_METHODS)[number])}
+        />
         <Input
           label={t('finance.note')}
           value={feeNote}

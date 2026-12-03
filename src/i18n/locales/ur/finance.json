@@ -51,6 +51,10 @@
   "deleteTransactionDesc": "کیا آپ واقعی {{amount}} کا یہ اندراج حذف کرنا چاہتے ہیں؟ بیلنس خودکار طور پر اپڈیٹ ہو جائے گا۔",
   "updateSuccess": "اندراج کامیابی سے اپڈیٹ ہو گیا۔",
   "deleteSuccess": "اندراج حذف کر دیا گیا۔",
+  "salaryAlreadyPaid": "اس رکن کو {{month}} کی تنخواہ پہلے ہی ادا کی جا چکی ہے۔",
+  "salaryPaidThisMonth": "تنخواہ ادا ہو چکی ✓",
+  "paidBadge": "ادا شدہ ✓",
+  "selectStaffPlaceholder": "استاد، امام یا مہتمم منتخب کریں",
   "methods": {
     "CASH": "نقد",
     "BANK_TRANSFER": "بینک ٹرانسفر",
@@ -67,7 +71,7 @@
     "Other": "دیگر"
   },
   "expenseCategories": {
-    "Teacher Salary": "اساتذہ کی تنخواہ",
+    "Teacher Salary": "اساتذہ / امام / مہتمم تنخواہ",
     "Utilities & Bills": "بجلی و بلز",
     "Maintenance & Repairs": "مرمت و دیکھ بھال",
     "Food & Ration": "راشن و خوراک",

@@ -23,5 +23,8 @@
   "colStudent": "طالب علم / ولدیت",
   "colFee": "فیس",
   "unpaid": "باقی",
-  "paid": "ادا"
+  "paid": "ادا",
+  "selectMonth": "فیس کا مہینہ",
+  "beforeAdmission": "داخلے سے قبل",
+  "allFeesPaid": "تمام فیس ادا ✓"
 }

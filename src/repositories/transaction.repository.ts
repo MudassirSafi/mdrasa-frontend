@@ -111,6 +111,22 @@ export class TransactionRepository {
     }
 
     const db = await this.getDb();
+
+    // Prevent duplicate monthly salary payment for the same staff member (Imam, Mohtamem, Teacher)
+    if (expense.teacherId && expense.salaryMonth && !expense.isReversal) {
+      const existingSalary = await db.getFirstAsync<{ id: string }>(
+        `SELECT id FROM expenses
+         WHERE madrasaId = ? AND teacherId = ? AND salaryMonth = ? AND deletedAt IS NULL
+         LIMIT 1;`,
+        expense.madrasaId,
+        expense.teacherId,
+        expense.salaryMonth
+      );
+      if (existingSalary) {
+        throw new Error('SALARY_ALREADY_PAID');
+      }
+    }
+
     const now = new Date().toISOString();
     const createdAt = expense.createdAt || now;
     const updatedAt = expense.updatedAt || now;
@@ -796,6 +812,40 @@ export class TransactionRepository {
       totalExpense,
       closingBalance,
     };
+  }
+
+  /**
+   * Returns list of teacher/staff IDs who have already been paid salary for a given YYYY-MM month.
+   */
+  async getPaidTeacherIdsForMonth(madrasaId: string, salaryMonth: string): Promise<string[]> {
+    const db = await this.getDb();
+    const rows = await db.getAllAsync<{ teacherId: string }>(
+      `SELECT DISTINCT teacherId FROM expenses
+       WHERE madrasaId = ? AND salaryMonth = ? AND teacherId IS NOT NULL AND deletedAt IS NULL;`,
+      madrasaId,
+      salaryMonth
+    );
+    return rows.map((r) => r.teacherId);
+  }
+
+  /**
+   * Checks whether a specific staff member (Teacher, Imam, Mohtamem) has already been paid for YYYY-MM.
+   */
+  async hasSalaryPaidForMonth(
+    madrasaId: string,
+    teacherId: string,
+    salaryMonth: string
+  ): Promise<boolean> {
+    const db = await this.getDb();
+    const row = await db.getFirstAsync<{ id: string }>(
+      `SELECT id FROM expenses
+       WHERE madrasaId = ? AND teacherId = ? AND salaryMonth = ? AND deletedAt IS NULL
+       LIMIT 1;`,
+      madrasaId,
+      teacherId,
+      salaryMonth
+    );
+    return Boolean(row);
   }
 
   /**

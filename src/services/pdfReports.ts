@@ -43,14 +43,14 @@ function baseStyles(isRTL: boolean): string {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        border-bottom: 3px solid #0F5132;
+        border-bottom: 3px solid #013E45;
         padding-bottom: 14px;
         margin-bottom: 20px;
       }
       .brand-name {
         font-size: 20px;
         font-weight: 700;
-        color: #0F5132;
+        color: #013E45;
         margin: 0;
       }
       .brand-meta {
@@ -59,8 +59,8 @@ function baseStyles(isRTL: boolean): string {
         margin-top: 2px;
       }
       .report-badge {
-        background: #D1E7DD;
-        color: #0A3622;
+        background: #E0F4F3;
+        color: #012B30;
         padding: 6px 12px;
         border-radius: 999px;
         font-weight: 700;
@@ -73,14 +73,14 @@ function baseStyles(isRTL: boolean): string {
       }
       .stat-box {
         flex: 1;
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
+        background: #F7FAFA;
+        border: 1px solid #DCE7E8;
         border-radius: 10px;
         padding: 12px;
       }
       .stat-label {
         font-size: 10px;
-        color: #64748B;
+        color: #476166;
         text-transform: uppercase;
       }
       .stat-val {
@@ -88,12 +88,12 @@ function baseStyles(isRTL: boolean): string {
         font-weight: 700;
         margin-top: 4px;
       }
-      .green { color: #16A34A; }
+      .green { color: #0D9488; }
       .red { color: #DC2626; }
-      .primary { color: #0F5132; }
+      .primary { color: #013E45; }
       h3 {
         font-size: 13px;
-        color: #0F5132;
+        color: #013E45;
         margin: 18px 0 8px 0;
         text-transform: uppercase;
         letter-spacing: 0.4px;
@@ -104,7 +104,7 @@ function baseStyles(isRTL: boolean): string {
         margin-bottom: 16px;
       }
       th {
-        background: #0F5132;
+        background: #013E45;
         color: #FFFFFF;
         padding: 8px 10px;
         text-align: ${isRTL ? 'right' : 'left'};

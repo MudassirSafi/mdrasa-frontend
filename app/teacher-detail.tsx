@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius, shadows } from '../src/theme';
-import { Badge, Button, Card, FormModal, Input } from '../src/components';
+import { Badge, Button, Card, FormModal, Input, SelectDropdown } from '../src/components';
 import {
   madrasaRepository,
   teacherRepository,
@@ -200,8 +200,35 @@ export default function TeacherDetailScreen() {
     }
   };
 
+  const paidSalaryMonths = React.useMemo(
+    () => new Set(salaryHistory.map((s) => s.salaryMonth).filter(Boolean) as string[]),
+    [salaryHistory]
+  );
+  const isCurrentMonthPaid = paidSalaryMonths.has(currentSalaryMonth);
+
+  const salaryMonthOptions = React.useMemo(() => {
+    const yr = new Date().getFullYear();
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => {
+      const val = `${yr}-${String(m).padStart(2, '0')}`;
+      const isPaid = paidSalaryMonths.has(val);
+      return {
+        value: val,
+        label: `${t(`common.monthsShort.${m}` as const)} ${yr}`,
+        badge: isPaid ? t('finance.paidBadge') : undefined,
+        disabled: isPaid,
+      };
+    });
+  }, [paidSalaryMonths, t]);
+
   const handleOpenPaySalary = () => {
     if (!teacher) return;
+    if (isCurrentMonthPaid) {
+      Alert.alert(
+        t('finance.salaryPaidThisMonth'),
+        t('finance.salaryAlreadyPaid', { month: currentSalaryMonth })
+      );
+      return;
+    }
     setPayAmount(teacher.salary ? String(teacher.salary) : '');
     setPayMonth(currentSalaryMonth);
     setPayMethod('CASH');
@@ -216,6 +243,11 @@ export default function TeacherDetailScreen() {
       Alert.alert(t('common.error'), t('validation.amountPositive'));
       return;
     }
+    const targetMonth = payMonth.trim() || currentSalaryMonth;
+    if (paidSalaryMonths.has(targetMonth)) {
+      Alert.alert(t('common.error'), t('finance.salaryAlreadyPaid', { month: targetMonth }));
+      return;
+    }
     setSubmitting(true);
     try {
       const now = new Date().toISOString();
@@ -225,13 +257,13 @@ export default function TeacherDetailScreen() {
         amount: numAmt,
         category: 'Teacher Salary',
         teacherId: teacher.id,
-        salaryMonth: payMonth.trim() || currentSalaryMonth,
+        salaryMonth: targetMonth,
         paidTo: teacher.name,
         date: today,
         paymentMethod: payMethod,
         note:
           payNote.trim() ||
-          t('finance.salaryNoteDefault', { month: payMonth.trim() || currentSalaryMonth }),
+          t('finance.salaryNoteDefault', { month: targetMonth }),
         createdBy: user?.uid || 'admin',
         syncStatus: 'PENDING',
         createdAt: now,
@@ -240,8 +272,12 @@ export default function TeacherDetailScreen() {
       setIsPayOpen(false);
       await loadTeacher();
       await refreshStats();
-    } catch {
-      Alert.alert(t('common.error'), t('finance.saveSalaryError'));
+    } catch (err) {
+      if (err instanceof Error && err.message === 'SALARY_ALREADY_PAID') {
+        Alert.alert(t('common.error'), t('finance.salaryAlreadyPaid', { month: targetMonth }));
+      } else {
+        Alert.alert(t('common.error'), t('finance.saveSalaryError'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -340,12 +376,30 @@ export default function TeacherDetailScreen() {
             {canEdit && (
               <>
                 <TouchableOpacity
-                  style={[styles.quickBtn, { backgroundColor: colors.primaryLight }]}
+                  style={[
+                    styles.quickBtn,
+                    {
+                      backgroundColor: isCurrentMonthPaid
+                        ? colors.surfaceSubtle
+                        : colors.primaryLight,
+                      opacity: isCurrentMonthPaid ? 0.65 : 1,
+                    },
+                  ]}
                   onPress={handleOpenPaySalary}
+                  disabled={isCurrentMonthPaid}
                 >
-                  <Ionicons name="cash-outline" size={18} color={colors.primaryDark} />
-                  <Text style={[styles.quickBtnText, { color: colors.primaryDark }]}>
-                    {t('finance.paySalary')}
+                  <Ionicons
+                    name={isCurrentMonthPaid ? 'checkmark-circle' : 'cash-outline'}
+                    size={18}
+                    color={isCurrentMonthPaid ? colors.success : colors.primaryDark}
+                  />
+                  <Text
+                    style={[
+                      styles.quickBtnText,
+                      { color: isCurrentMonthPaid ? colors.success : colors.primaryDark },
+                    ]}
+                  >
+                    {isCurrentMonthPaid ? t('finance.salaryPaidThisMonth') : t('finance.paySalary')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -472,20 +526,13 @@ export default function TeacherDetailScreen() {
           placeholder={t('teachers.phonePlaceholder')}
           forceLTR
         />
-        <Text style={[styles.modalLabel, { textAlign }, urduTextStyle]}>{t('teachers.role')}</Text>
-        <View style={styles.chipWrap}>
-          {ROLE_PRESETS.map((r) => (
-            <TouchableOpacity
-              key={r}
-              style={[styles.chip, formData.role === r && styles.chipActive]}
-              onPress={() => setFormData((p) => ({ ...p, role: r }))}
-            >
-              <Text style={[styles.chipText, formData.role === r && styles.chipTextActive]}>
-                {translateRole(r)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <SelectDropdown
+          label={t('teachers.role')}
+          value={formData.role || 'Quran Teacher'}
+          options={ROLE_PRESETS.map((r) => ({ value: r, label: translateRole(r) }))}
+          onSelect={(val) => setFormData((p) => ({ ...p, role: val }))}
+          icon="briefcase-outline"
+        />
         <Input
           label={t('teachers.subject')}
           value={formData.subject}
@@ -549,29 +596,23 @@ export default function TeacherDetailScreen() {
           keyboardType="numeric"
           placeholder="0"
         />
-        <Input
+        <SelectDropdown
           label={t('finance.salaryMonth')}
+          icon="calendar-outline"
           value={payMonth}
-          onChangeText={setPayMonth}
-          placeholder="YYYY-MM"
-          forceLTR
+          options={salaryMonthOptions}
+          onSelect={setPayMonth}
         />
-        <Text style={[styles.modalLabel, { textAlign }, urduTextStyle]}>
-          {t('finance.paymentMethod')}
-        </Text>
-        <View style={styles.chipWrap}>
-          {PAYMENT_METHODS.map((m) => (
-            <TouchableOpacity
-              key={m}
-              style={[styles.chip, payMethod === m && styles.chipActive]}
-              onPress={() => setPayMethod(m)}
-            >
-              <Text style={[styles.chipText, payMethod === m && styles.chipTextActive]}>
-                {t(`finance.methods.${m}` as const)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <SelectDropdown
+          label={t('finance.paymentMethod')}
+          icon="card-outline"
+          value={payMethod}
+          options={PAYMENT_METHODS.map((m) => ({
+            value: m,
+            label: t(`finance.methods.${m}` as const),
+          }))}
+          onSelect={(val) => setPayMethod(val as (typeof PAYMENT_METHODS)[number])}
+        />
         <Input
           label={t('finance.note')}
           value={payNote}

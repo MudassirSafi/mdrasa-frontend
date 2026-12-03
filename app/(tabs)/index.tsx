@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -89,7 +91,7 @@ export default function DashboardScreen() {
   const { t, i18n } = useTranslation();
   const { textAlign, urduTextStyle } = useRTL();
   const { madrasaId, isOfflineMode } = useAuth();
-  const { stats, triggerSync } = useSyncContext();
+  const { stats, isSyncing, triggerSync } = useSyncContext();
   const { config: appConfig } = useAppConfig();
   const announcementText =
     i18n.language === 'ur'
@@ -225,22 +227,39 @@ export default function DashboardScreen() {
           </View>
           <TouchableOpacity
             style={styles.syncPill}
-            onPress={() => triggerSync(true)}
+            disabled={isSyncing}
+            onPress={async () => {
+              const res = await triggerSync(true);
+              if (res.synced > 0 || res.pulled > 0) {
+                await loadDashboardData();
+              }
+              if (res.skippedReason === 'offline') {
+                Alert.alert(t('common.status'), t('sync.offlineNotice'));
+              } else if (res.skippedReason === 'unauthenticated') {
+                Alert.alert(t('common.status'), t('sync.offlineModeBanner'));
+              }
+            }}
             activeOpacity={0.8}
           >
-            <Ionicons
-              name={
-                !stats.isOnline
-                  ? 'cloud-offline-outline'
-                  : stats.pendingCount > 0 || stats.failedCount > 0
-                  ? 'sync-outline'
-                  : 'cloud-done-outline'
-              }
-              size={14}
-              color={colors.textInverse}
-            />
+            {isSyncing ? (
+              <ActivityIndicator size="small" color={colors.textInverse} />
+            ) : (
+              <Ionicons
+                name={
+                  !stats.isOnline
+                    ? 'cloud-offline-outline'
+                    : stats.pendingCount > 0 || stats.failedCount > 0
+                    ? 'sync-outline'
+                    : 'cloud-done-outline'
+                }
+                size={14}
+                color={colors.textInverse}
+              />
+            )}
             <Text style={styles.syncPillText}>
-              {stats.pendingCount > 0
+              {isSyncing
+                ? t('sync.statusLabels.SYNCING')
+                : stats.pendingCount > 0
                 ? `${stats.pendingCount}`
                 : stats.failedCount > 0
                 ? `!${stats.failedCount}`

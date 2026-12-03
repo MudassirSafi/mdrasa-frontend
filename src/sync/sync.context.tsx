@@ -15,12 +15,20 @@ import { isFirebaseConfigured } from '../services/firebase';
 import { useAuth } from '../features/auth/auth.context';
 import type { SyncStats } from './types';
 
+interface SyncTriggerResult {
+  synced: number;
+  failed: number;
+  pulled: number;
+  skippedReason?: string;
+}
+
 interface SyncContextValue {
   stats: SyncStats;
+  isSyncing: boolean;
   isFirebaseReady: boolean;
   conflictCount: number;
   refreshStats: () => Promise<void>;
-  triggerSync: (forceImmediate?: boolean) => Promise<void>;
+  triggerSync: (forceImmediate?: boolean) => Promise<SyncTriggerResult>;
   restoreFromCloud: (madrasaId: string) => Promise<{ pulledCount: number; conflictCount: number }>;
 }
 
@@ -34,16 +42,18 @@ const defaultStats: SyncStats = {
 
 const SyncContext = createContext<SyncContextValue>({
   stats: defaultStats,
+  isSyncing: false,
   isFirebaseReady: false,
   conflictCount: 0,
   refreshStats: async () => {},
-  triggerSync: async () => {},
+  triggerSync: async () => ({ synced: 0, failed: 0, pulled: 0 }),
   restoreFromCloud: async () => ({ pulledCount: 0, conflictCount: 0 }),
 });
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
   const { madrasaId, isOfflineMode } = useAuth();
   const [stats, setStats] = useState<SyncStats>(defaultStats);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [conflictCount, setConflictCount] = useState(0);
   const isFirebaseReady = useMemo(() => isFirebaseConfigured(), []);
 
@@ -68,17 +78,28 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   }, [madrasaId]);
 
   const triggerSync = useCallback(
-    async (forceImmediate = false) => {
+    async (forceImmediate = false): Promise<SyncTriggerResult> => {
+      setIsSyncing(true);
+      let synced = 0;
+      let failed = 0;
+      let pulled = 0;
+      let skippedReason: string | undefined;
       try {
-        await syncEngine.processQueue({ forceImmediate, madrasaId });
+        const pushRes = await syncEngine.processQueue({ forceImmediate, madrasaId });
+        synced = pushRes.synced;
+        failed = pushRes.failed;
+        skippedReason = pushRes.skippedReason;
         if (madrasaId && !isOfflineMode && isFirebaseReady) {
-          await syncEngine.pullRemoteChanges(madrasaId, false);
+          const pullRes = await syncEngine.pullRemoteChanges(madrasaId, false);
+          pulled = pullRes.pulledCount;
         }
       } catch (err) {
         console.warn('Sync trigger error:', err);
       } finally {
+        setIsSyncing(false);
         await refreshStats();
       }
+      return { synced, failed, pulled, skippedReason };
     },
     [refreshStats, madrasaId, isOfflineMode, isFirebaseReady]
   );
@@ -123,13 +144,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(
     () => ({
       stats,
+      isSyncing,
       isFirebaseReady,
       conflictCount,
       refreshStats,
       triggerSync,
       restoreFromCloud,
     }),
-    [stats, isFirebaseReady, conflictCount, refreshStats, triggerSync, restoreFromCloud]
+    [stats, isSyncing, isFirebaseReady, conflictCount, refreshStats, triggerSync, restoreFromCloud]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

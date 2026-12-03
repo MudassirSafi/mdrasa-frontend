@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { colors, spacing, typography, radius, shadows } from '../src/theme';
-import { Badge, Button, Card, FormModal, Input } from '../src/components';
+import { Badge, Button, Card, FormModal, Input, SelectDropdown } from '../src/components';
 import { madrasaRepository, transactionRepository } from '../src/repositories';
 import { useAuth } from '../src/features/auth/auth.context';
 import { useSyncContext } from '../src/sync/sync.context';
@@ -455,25 +455,16 @@ export default function TransactionDetailScreen() {
           placeholder="0"
         />
 
-        <Text style={[styles.modalLabel, { textAlign }, urduTextStyle]}>
-          {t('finance.category')}
-        </Text>
-        <View style={styles.chipWrap}>
-          {(isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((cat) => {
-            const active = editCategory === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setEditCategory(cat)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {translateCategory(cat)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <SelectDropdown
+          label={t('finance.category')}
+          icon="pricetag-outline"
+          value={editCategory}
+          options={(isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((cat) => ({
+            value: cat,
+            label: translateCategory(cat),
+          }))}
+          onSelect={setEditCategory}
+        />
 
         <Input
           label={isIncome ? t('finance.receivedFrom') : t('finance.paidTo')}
@@ -492,25 +483,16 @@ export default function TransactionDetailScreen() {
           forceLTR
         />
 
-        <Text style={[styles.modalLabel, { textAlign }, urduTextStyle]}>
-          {t('finance.paymentMethod')}
-        </Text>
-        <View style={styles.chipWrap}>
-          {PAYMENT_METHODS.map((m) => {
-            const active = editMethod === m;
-            return (
-              <TouchableOpacity
-                key={m}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setEditMethod(m)}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {translateMethod(m)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <SelectDropdown
+          label={t('finance.paymentMethod')}
+          icon="card-outline"
+          value={editMethod}
+          options={PAYMENT_METHODS.map((m) => ({
+            value: m,
+            label: translateMethod(m),
+          }))}
+          onSelect={(val) => setEditMethod(val as (typeof PAYMENT_METHODS)[number])}
+        />
 
         <Input
           label={t('finance.note')}

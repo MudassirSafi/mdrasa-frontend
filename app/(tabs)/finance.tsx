@@ -15,7 +15,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
 import { colors, spacing, typography, radius } from '../../src/theme';
-import { Card, Badge, Button, Input, EmptyState, FormModal } from '../../src/components';
+import { Card, Badge, Button, Input, EmptyState, FormModal, SelectDropdown } from '../../src/components';
 import { madrasaRepository, transactionRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
 import { useSyncContext } from '../../src/sync/sync.context';
@@ -355,25 +355,29 @@ export default function FinanceScreen() {
     <View style={styles.container}>
       {/* Top Header */}
       <View style={styles.topBar}>
-        <Text style={[styles.screenTitle, urduTextStyle]}>{t('finance.title')}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Text style={[styles.screenTitle, { flex: 1 }, urduTextStyle]} numberOfLines={1}>
+          {t('finance.title')}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <TouchableOpacity
-            style={[styles.reportsIconBtn, { backgroundColor: colors.errorLight }]}
+            style={[styles.topPillBtn, { backgroundColor: colors.errorLight }]}
             onPress={() => router.push('/qarza')}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
-            <Ionicons name="swap-horizontal" size={16} color={colors.error} />
-            <Text style={[styles.reportsIconBtnText, { color: colors.error }]}>
+            <Ionicons name="swap-horizontal" size={14} color={colors.error} />
+            <Text style={[styles.topPillText, { color: colors.error }]} numberOfLines={1}>
               {t('dashboard.qarza')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={styles.reportsIconBtn}
+            style={styles.topPillBtn}
             onPress={() => router.push('/reports')}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
-            <Ionicons name="bar-chart-outline" size={18} color={colors.primary} />
-            <Text style={styles.reportsIconBtnText}>{t('reports.monthlySummary')}</Text>
+            <Ionicons name="bar-chart-outline" size={14} color={colors.primary} />
+            <Text style={styles.topPillText} numberOfLines={1}>
+              {t('dashboard.reports')}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -685,30 +689,17 @@ export default function FinanceScreen() {
                 placeholder="0"
               />
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.category')}
-              </Text>
-              <View style={styles.presetChips}>
-                {INCOME_CATEGORIES.map((cat) => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.presetChip,
-                      incomeForm.category === cat && styles.presetChipActive,
-                    ]}
-                    onPress={() => setIncomeForm((p) => ({ ...p, category: cat }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        incomeForm.category === cat && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {translateCategory('INCOME', cat)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SelectDropdown
+                label={t('finance.category')}
+                icon="pricetag-outline"
+                value={incomeForm.category}
+                options={INCOME_CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: translateCategory('INCOME', cat),
+                }))}
+                onSelect={(val) => setIncomeForm((p) => ({ ...p, category: val }))}
+                error={errors.category}
+              />
 
               <Input
                 label={t('finance.receivedFrom')}
@@ -725,30 +716,21 @@ export default function FinanceScreen() {
                 forceLTR
               />
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.paymentMethod')}
-              </Text>
-              <View style={styles.presetChips}>
-                {PAYMENT_METHODS.map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[
-                      styles.presetChip,
-                      incomeForm.paymentMethod === m && styles.presetChipActive,
-                    ]}
-                    onPress={() => setIncomeForm((p) => ({ ...p, paymentMethod: m }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        incomeForm.paymentMethod === m && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {t(`finance.methods.${m}` as const)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SelectDropdown
+                label={t('finance.paymentMethod')}
+                icon="card-outline"
+                value={incomeForm.paymentMethod}
+                options={PAYMENT_METHODS.map((m) => ({
+                  value: m,
+                  label: t(`finance.methods.${m}` as const),
+                }))}
+                onSelect={(val) =>
+                  setIncomeForm((p) => ({
+                    ...p,
+                    paymentMethod: val as (typeof PAYMENT_METHODS)[number],
+                  }))
+                }
+              />
 
               <Input
                 label={t('finance.note')}
@@ -808,30 +790,17 @@ export default function FinanceScreen() {
                 </View>
               )}
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.category')}
-              </Text>
-              <View style={styles.presetChips}>
-                {EXPENSE_CATEGORIES.map((cat) => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.presetChip,
-                      expenseForm.category === cat && styles.presetChipActive,
-                    ]}
-                    onPress={() => setExpenseForm((p) => ({ ...p, category: cat }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        expenseForm.category === cat && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {translateCategory('EXPENSE', cat)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SelectDropdown
+                label={t('finance.category')}
+                icon="pricetag-outline"
+                value={expenseForm.category}
+                options={EXPENSE_CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: translateCategory('EXPENSE', cat),
+                }))}
+                onSelect={(val) => setExpenseForm((p) => ({ ...p, category: val }))}
+                error={errors.category}
+              />
 
               <Input
                 label={t('finance.paidTo')}
@@ -849,30 +818,21 @@ export default function FinanceScreen() {
                 forceLTR
               />
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.paymentMethod')}
-              </Text>
-              <View style={styles.presetChips}>
-                {PAYMENT_METHODS.map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[
-                      styles.presetChip,
-                      expenseForm.paymentMethod === m && styles.presetChipActive,
-                    ]}
-                    onPress={() => setExpenseForm((p) => ({ ...p, paymentMethod: m }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        expenseForm.paymentMethod === m && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {t(`finance.methods.${m}` as const)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SelectDropdown
+                label={t('finance.paymentMethod')}
+                icon="card-outline"
+                value={expenseForm.paymentMethod}
+                options={PAYMENT_METHODS.map((m) => ({
+                  value: m,
+                  label: t(`finance.methods.${m}` as const),
+                }))}
+                onSelect={(val) =>
+                  setExpenseForm((p) => ({
+                    ...p,
+                    paymentMethod: val as (typeof PAYMENT_METHODS)[number],
+                  }))
+                }
+              />
 
               <Input
                 label={t('finance.note')}
@@ -987,30 +947,21 @@ export default function FinanceScreen() {
                 forceLTR
               />
 
-              <Text style={[styles.inputLabel, { textAlign }, urduTextStyle]}>
-                {t('finance.paymentMethod')}
-              </Text>
-              <View style={styles.presetChips}>
-                {PAYMENT_METHODS.map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[
-                      styles.presetChip,
-                      salaryForm.paymentMethod === m && styles.presetChipActive,
-                    ]}
-                    onPress={() => setSalaryForm((p) => ({ ...p, paymentMethod: m }))}
-                  >
-                    <Text
-                      style={[
-                        styles.presetChipText,
-                        salaryForm.paymentMethod === m && styles.presetChipTextActive,
-                      ]}
-                    >
-                      {t(`finance.methods.${m}` as const)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SelectDropdown
+                label={t('finance.paymentMethod')}
+                icon="card-outline"
+                value={salaryForm.paymentMethod}
+                options={PAYMENT_METHODS.map((m) => ({
+                  value: m,
+                  label: t(`finance.methods.${m}` as const),
+                }))}
+                onSelect={(val) =>
+                  setSalaryForm((p) => ({
+                    ...p,
+                    paymentMethod: val as (typeof PAYMENT_METHODS)[number],
+                  }))
+                }
+              />
 
               <Input
                 label={t('finance.note')}
@@ -1239,24 +1190,38 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
   },
+  topPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  topPillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
+  },
   filterTabs: {
     flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  filterTab: {
-    flex: 1,
-    paddingVertical: spacing.xs,
+    marginHorizontal: spacing.lg,
+    padding: 3,
     borderRadius: radius.full,
     backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  filterTab: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: radius.full,
     alignItems: 'center',
   },
   filterTabActive: {
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   filterTabText: {
     fontSize: typography.sizes.xs,
@@ -1265,6 +1230,7 @@ const styles = StyleSheet.create({
   },
   filterTabTextActive: {
     color: colors.textInverse,
+    fontWeight: typography.weights.bold,
   },
   listContent: {
     paddingHorizontal: spacing.lg,

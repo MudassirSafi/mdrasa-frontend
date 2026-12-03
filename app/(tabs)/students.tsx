@@ -173,7 +173,9 @@ export default function StudentsScreen() {
       {/* Top Action Bar */}
       <View style={styles.topBar}>
         <View style={styles.titleWrap}>
-          <Text style={[styles.screenTitle, urduTextStyle]}>{t('students.title')}</Text>
+          <Text style={[styles.screenTitle, urduTextStyle]} numberOfLines={1}>
+            {t('students.title')}
+          </Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>{filteredStudents.length}</Text>
           </View>
@@ -184,18 +186,22 @@ export default function StudentsScreen() {
             onPress={() => router.push('/attendance')}
             activeOpacity={0.8}
           >
-            <Ionicons name="checkmark-done-outline" size={16} color={colors.primary} />
-            <Text style={[styles.attendanceQuickText, urduTextStyle]}>
+            <Ionicons name="checkmark-done-outline" size={14} color={colors.primaryDark} />
+            <Text style={[styles.attendanceQuickText, urduTextStyle]} numberOfLines={1}>
               {t('attendance.title')}
             </Text>
           </TouchableOpacity>
           {canEdit && (
-            <Button
-              title={t('students.addStudent')}
-              icon="add"
+            <TouchableOpacity
+              style={styles.compactAddBtn}
               onPress={handleOpenAddModal}
-              style={styles.addBtn}
-            />
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={16} color={colors.textInverse} />
+              <Text style={[styles.compactAddText, urduTextStyle]} numberOfLines={1}>
+                {t('common.add')}
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -466,19 +472,22 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   titleWrap: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
+    marginEnd: spacing.xs,
   },
   screenTitle: {
-    fontSize: typography.sizes.title,
+    fontSize: typography.sizes.xl,
     fontWeight: typography.weights.bold,
     color: colors.primary,
+    flexShrink: 1,
   },
   countPill: {
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     borderRadius: radius.full,
   },
   countPillText: {
@@ -489,25 +498,36 @@ const styles = StyleSheet.create({
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 6,
+    flexShrink: 0,
   },
   attendanceQuickBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 9,
-    borderRadius: radius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.full,
   },
   attendanceQuickText: {
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
     color: colors.primaryDark,
   },
-  addBtn: {
-    minHeight: 40,
-    paddingHorizontal: spacing.md,
+  compactAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+  },
+  compactAddText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
   },
   searchContainer: {
     paddingHorizontal: spacing.lg,

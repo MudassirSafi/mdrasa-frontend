@@ -31,14 +31,11 @@ export async function enqueueSyncOperation(
   const queueId = Crypto.randomUUID();
   const now = new Date().toISOString();
 
-  // Deduplicate: if an older PENDING operation exists for the same mutable entity, coalesce UPDATEs
-  // (Never coalesce immutable financial inserts or audit_events)
-  if (
-    operation === 'UPDATE' &&
-    entityType !== 'income' &&
-    entityType !== 'expenses' &&
-    entityType !== 'audit_events'
-  ) {
+  // Deduplicate & coalesce pending operations for the same entity (except append-only audit_events):
+  // - Multiple edits while offline become 1 single Firestore write
+  // - Creating then deleting an unsynced item locally cancels the pending INSERT (0 Firestore writes!)
+  // - Editing then deleting coalesces into 1 single soft-delete write
+  if (entityType !== 'audit_events') {
     const existing = await db.getFirstAsync<SyncQueueModel>(
       `SELECT * FROM sync_queue
        WHERE entityType = ? AND entityId = ? AND status = 'PENDING'
@@ -47,13 +44,25 @@ export async function enqueueSyncOperation(
       entityId
     );
     if (existing) {
-      await db.runAsync(
-        `UPDATE sync_queue SET payload = ?, operation = ? WHERE queueId = ?;`,
-        JSON.stringify(payload),
-        existing.operation === 'INSERT' ? 'INSERT' : 'UPDATE',
-        existing.queueId
-      );
-      return existing.queueId;
+      if (operation === 'DELETE' && existing.operation === 'INSERT') {
+        await db.runAsync(`DELETE FROM sync_queue WHERE queueId = ?;`, existing.queueId);
+        return existing.queueId;
+      }
+      if (operation === 'UPDATE' || operation === 'DELETE') {
+        const nextOp =
+          operation === 'DELETE'
+            ? 'DELETE'
+            : existing.operation === 'INSERT'
+            ? 'INSERT'
+            : 'UPDATE';
+        await db.runAsync(
+          `UPDATE sync_queue SET payload = ?, operation = ? WHERE queueId = ?;`,
+          JSON.stringify(payload),
+          nextOp,
+          existing.queueId
+        );
+        return existing.queueId;
+      }
     }
   }
 
@@ -99,10 +108,11 @@ export async function getPendingSyncQueue(limit = 50, forceImmediate = false): P
     );
   }
   const now = new Date().toISOString();
+  // Cap automatic retries at 10 attempts so permanently invalid items never waste Firestore writes
   return await db.getAllAsync<SyncQueueModel>(
     `SELECT * FROM sync_queue
      WHERE status = 'PENDING'
-        OR (status = 'FAILED' AND (nextRetryAt IS NULL OR nextRetryAt <= ?))
+        OR (status = 'FAILED' AND attemptCount < 10 AND (nextRetryAt IS NULL OR nextRetryAt <= ?))
      ORDER BY createdAt ASC
      LIMIT ?;`,
     now,

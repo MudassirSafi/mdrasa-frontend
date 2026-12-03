@@ -44,14 +44,16 @@ export interface SyncEngineStatus {
 const IMMUTABLE_COLLECTIONS = new Set(['audit_events']);
 
 /**
- * Removes undefined values so Firestore never rejects payloads.
+ * Compact Firestore payload sanitizer:
+ * Strips undefined, null (except explicit deletedAt), and empty strings to minimize cloud storage & bandwidth.
  */
 function sanitizeForFirestore(obj: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) {
-      clean[key] = value;
-    }
+    if (value === undefined) continue;
+    if (value === null && key !== 'deletedAt') continue;
+    if (typeof value === 'string' && value.trim() === '') continue;
+    clean[key] = value;
   }
   return clean;
 }
@@ -59,8 +61,10 @@ function sanitizeForFirestore(obj: Record<string, unknown>): Record<string, unkn
 class SyncEngine {
   private isSyncing = false;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private intervalMs = 30000; // Background check every 30 seconds
+  private intervalMs = 60000; // Battery & quota friendly 60s idle poll (0 Firestore calls when queue is empty)
   private initializedRecovery = false;
+  private lastPullAttemptMs = 0;
+  private readonly pullCooldownMs = 5 * 60 * 1000; // Max 1 automatic cloud pull per 5 minutes
 
   /**
    * Calculates exponential backoff delay in ms based on attempt count (2s, 4s, 8s, 16s, 32s, max 60s)
@@ -182,7 +186,6 @@ class SyncEngine {
       id: item.entityId,
       ...(item.entityType !== 'madrasa' ? { madrasaId } : {}),
       _lastSyncedAt: serverTimestamp(),
-      _syncQueueId: item.queueId,
     });
     // Do not persist local-only SQLite syncStatus column to cloud
     delete payload.syncStatus;
@@ -229,6 +232,12 @@ class SyncEngine {
     if (!isOnline) {
       return { pulledCount: 0, conflictCount: 0 };
     }
+
+    const nowMs = Date.now();
+    if (!fullRestore && nowMs - this.lastPullAttemptMs < this.pullCooldownMs) {
+      return { pulledCount: 0, conflictCount: 0 };
+    }
+    this.lastPullAttemptMs = nowMs;
 
     const metaKey = `last_pulled_at_${madrasaId}`;
     const lastPulledAt = fullRestore ? null : await syncRepository.getMetadata(metaKey);

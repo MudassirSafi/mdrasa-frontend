@@ -12,6 +12,8 @@ const ENTITY_TABLES: Record<SyncEntityType, string> = {
   madrasa: 'madrasa',
   audit_events: 'audit_events',
   student_attendance: 'student_attendance',
+  teacher_attendance: 'teacher_attendance',
+  student_fees: 'student_fees',
   qarza: 'qarza',
   qarza_repayments: 'qarza_repayments',
 };

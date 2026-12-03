@@ -22,6 +22,8 @@ import type { TeacherModel } from '../../src/database/schema';
 import { teacherSchema, TeacherFormData } from '../../src/features/teachers/teacher.schema';
 
 const ROLE_PRESETS = [
+  'Imam',
+  'Mohtamem',
   'Head Teacher',
   'Quran Teacher',
   'Tajweed Teacher',
@@ -178,19 +180,37 @@ export default function TeachersScreen() {
       {/* Top Action Bar */}
       <View style={styles.topBar}>
         <View style={styles.titleWrap}>
-          <Text style={[styles.screenTitle, urduTextStyle]}>{t('teachers.title')}</Text>
+          <Text style={[styles.screenTitle, urduTextStyle]} numberOfLines={1}>
+            {t('teachers.title')}
+          </Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>{filteredTeachers.length}</Text>
           </View>
         </View>
-        {canEdit && (
-          <Button
-            title={t('teachers.addTeacher')}
-            icon="add"
-            onPress={handleOpenAddModal}
-            style={styles.addBtn}
-          />
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <TouchableOpacity
+            style={styles.attendancePill}
+            onPress={() => router.push({ pathname: '/attendance', params: { target: 'TEACHERS' } })}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="checkmark-done-outline" size={14} color={colors.primaryDark} />
+            <Text style={styles.attendancePillText} numberOfLines={1}>
+              {t('attendance.title')}
+            </Text>
+          </TouchableOpacity>
+          {canEdit && (
+            <TouchableOpacity
+              style={styles.compactAddBtn}
+              onPress={handleOpenAddModal}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="add" size={16} color={colors.textInverse} />
+              <Text style={styles.compactAddText} numberOfLines={1}>
+                {t('common.add')}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Search Bar */}
@@ -480,6 +500,34 @@ const styles = StyleSheet.create({
   addBtn: {
     minHeight: 40,
     paddingHorizontal: spacing.md,
+  },
+  attendancePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+  },
+  attendancePillText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
+  },
+  compactAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+  },
+  compactAddText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textInverse,
   },
   searchContainer: {
     paddingHorizontal: spacing.lg,

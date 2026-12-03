@@ -150,8 +150,45 @@ export type SyncEntityType =
   | 'madrasa'
   | 'audit_events'
   | 'student_attendance'
+  | 'teacher_attendance'
+  | 'student_fees'
   | 'qarza'
   | 'qarza_repayments';
+
+export interface TeacherAttendanceModel {
+  id: string;
+  madrasaId: string;
+  teacherId: string;
+  date: string; // YYYY-MM-DD
+  status: AttendanceStatus;
+  note?: string;
+  syncStatus: SyncStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentFeeModel {
+  id: string;
+  madrasaId: string;
+  studentId: string;
+  year: number;
+  month: number; // 1..12
+  amount: number;
+  paidDate: string; // YYYY-MM-DD
+  paymentMethod?: 'CASH' | 'BANK_TRANSFER' | 'EASYPAISA_JAZZCASH' | 'CHEQUE';
+  incomeId?: string;
+  isEdited?: number; // 0 or 1
+  originalAmount?: number | null;
+  editedAt?: string | null;
+  editReason?: string | null;
+  note?: string;
+  version?: number;
+  deletedAt?: string | null;
+  updatedBy?: string;
+  syncStatus: SyncStatus;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface QarzaModel {
   id: string;

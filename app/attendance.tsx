@@ -9,7 +9,7 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,7 @@ import {
   parseEnabledSessions,
   type StudentAttendanceSummary,
 } from '../src/repositories/attendance.repository';
-import { madrasaRepository, studentRepository } from '../src/repositories';
+import { madrasaRepository, studentRepository, teacherRepository } from '../src/repositories';
 import { useAuth } from '../src/features/auth/auth.context';
 import { useSyncContext } from '../src/sync/sync.context';
 import { useRTL } from '../src/i18n';
@@ -31,9 +31,11 @@ import type {
   AttendanceStatus,
   MadrasaModel,
   StudentModel,
+  TeacherModel,
 } from '../src/database/schema';
 
 type AttendanceTab = 'DAILY' | 'MONTHLY' | 'YEARLY';
+type AttendanceTarget = 'STUDENTS' | 'TEACHERS';
 const PROGRAM_PRESETS = ['Hifz', 'Nazra', 'Tajweed', 'Dars-e-Nizami', 'Primary'] as const;
 
 function toDateKey(d: Date): string {
@@ -45,6 +47,7 @@ function toDateKey(d: Date): string {
 
 export default function AttendanceScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ target?: string }>();
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
   const { backIcon, prevChevron, nextChevron, textAlign, urduTextStyle } = useRTL();
@@ -53,9 +56,13 @@ export default function AttendanceScreen() {
   const canEdit = role !== 'Viewer';
   const activeMadrasaId = madrasaId || 'default_madrasa';
 
+  const [target, setTarget] = useState<AttendanceTarget>(
+    params.target === 'TEACHERS' ? 'TEACHERS' : 'STUDENTS'
+  );
   const [tab, setTab] = useState<AttendanceTab>('DAILY');
   const [madrasa, setMadrasa] = useState<MadrasaModel | null>(null);
   const [students, setStudents] = useState<StudentModel[]>([]);
+  const [teachers, setTeachers] = useState<TeacherModel[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Enabled sessions configured for this Madrasa
@@ -106,12 +113,14 @@ export default function AttendanceScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [madrasaData, activeStudents] = await Promise.all([
+      const [madrasaData, activeStudents, activeTeachers] = await Promise.all([
         madrasaRepository.getCurrentMadrasa(activeMadrasaId),
         studentRepository.getStudentsByMadrasa(activeMadrasaId, 'ACTIVE'),
+        teacherRepository.getTeachersByMadrasa(activeMadrasaId, 'ACTIVE'),
       ]);
       setMadrasa(madrasaData);
       setStudents(activeStudents);
+      setTeachers(activeTeachers);
 
       const sessions = parseEnabledSessions(madrasaData?.attendanceSessions);
       setEnabledSessions(sessions);
@@ -120,28 +129,45 @@ export default function AttendanceScreen() {
         setActiveSession(effectiveSession);
       }
 
-      if (tab === 'DAILY') {
-        const map = await attendanceRepository.getAttendanceForDate(
-          activeMadrasaId,
-          dateKey,
-          effectiveSession
-        );
-        setDailyMap(map);
-      } else if (tab === 'MONTHLY') {
-        const map = await attendanceRepository.getMonthlySummary(
-          activeMadrasaId,
-          summaryYear,
-          summaryMonth,
-          summarySessionFilter
-        );
-        setSummaryMap(map);
+      if (target === 'TEACHERS') {
+        if (tab === 'DAILY') {
+          const map = await attendanceRepository.getTeacherAttendanceForDate(activeMadrasaId, dateKey);
+          setDailyMap(map);
+        } else if (tab === 'MONTHLY') {
+          const map = await attendanceRepository.getTeacherMonthlySummary(
+            activeMadrasaId,
+            summaryYear,
+            summaryMonth
+          );
+          setSummaryMap(map);
+        } else {
+          const map = await attendanceRepository.getTeacherYearlySummary(activeMadrasaId, summaryYear);
+          setSummaryMap(map);
+        }
       } else {
-        const map = await attendanceRepository.getYearlySummary(
-          activeMadrasaId,
-          summaryYear,
-          summarySessionFilter
-        );
-        setSummaryMap(map);
+        if (tab === 'DAILY') {
+          const map = await attendanceRepository.getAttendanceForDate(
+            activeMadrasaId,
+            dateKey,
+            effectiveSession
+          );
+          setDailyMap(map);
+        } else if (tab === 'MONTHLY') {
+          const map = await attendanceRepository.getMonthlySummary(
+            activeMadrasaId,
+            summaryYear,
+            summaryMonth,
+            summarySessionFilter
+          );
+          setSummaryMap(map);
+        } else {
+          const map = await attendanceRepository.getYearlySummary(
+            activeMadrasaId,
+            summaryYear,
+            summarySessionFilter
+          );
+          setSummaryMap(map);
+        }
       }
     } catch (e) {
       console.error('Failed to load attendance data:', e);
@@ -151,6 +177,7 @@ export default function AttendanceScreen() {
     activeSession,
     dateKey,
     tab,
+    target,
     summaryMonth,
     summaryYear,
     summarySessionFilter,
@@ -168,10 +195,24 @@ export default function AttendanceScreen() {
     setRefreshing(false);
   };
 
-  const filteredStudents = useMemo(() => {
+  const filteredStudents = useMemo<StudentModel[]>(() => {
+    if (target === 'TEACHERS') {
+      return teachers.map((tch) => ({
+        id: tch.id,
+        madrasaId: tch.madrasaId,
+        fullName: tch.name,
+        guardianName: tch.role ? t(`teachers.roles.${tch.role}`, { defaultValue: tch.role }) : tch.subject,
+        program: tch.role,
+        admissionDate: tch.joiningDate || '',
+        status: 'ACTIVE' as const,
+        syncStatus: tch.syncStatus,
+        createdAt: tch.createdAt,
+        updatedAt: tch.updatedAt,
+      }));
+    }
     if (programFilter === 'ALL') return students;
     return students.filter((s) => s.program === programFilter);
-  }, [students, programFilter]);
+  }, [target, teachers, students, programFilter, t]);
 
   const dailyCounts = useMemo(() => {
     let present = 0;
@@ -229,17 +270,26 @@ export default function AttendanceScreen() {
   const monthLabel = `${t(`common.monthsShort.${summaryMonth}`)} ${summaryYear}`;
   const periodLabel = tab === 'MONTHLY' ? monthLabel : String(summaryYear);
 
-  const handleMarkSingle = async (studentId: string, status: AttendanceStatus) => {
+  const handleMarkSingle = async (personId: string, status: AttendanceStatus) => {
     if (!canEdit) return;
-    setDailyMap((prev) => ({ ...prev, [studentId]: status }));
+    setDailyMap((prev) => ({ ...prev, [personId]: status }));
     try {
-      await attendanceRepository.markAttendance({
-        madrasaId: activeMadrasaId,
-        studentId,
-        date: dateKey,
-        session: activeSession,
-        status,
-      });
+      if (target === 'TEACHERS') {
+        await attendanceRepository.markTeacherAttendance({
+          madrasaId: activeMadrasaId,
+          teacherId: personId,
+          date: dateKey,
+          status,
+        });
+      } else {
+        await attendanceRepository.markAttendance({
+          madrasaId: activeMadrasaId,
+          studentId: personId,
+          date: dateKey,
+          session: activeSession,
+          status,
+        });
+      }
       await refreshStats();
     } catch (e) {
       console.error('Failed to mark attendance:', e);
@@ -252,13 +302,22 @@ export default function AttendanceScreen() {
     setIsBulkSaving(true);
     try {
       const ids = filteredStudents.map((s) => s.id);
-      await attendanceRepository.markBulkAttendance({
-        madrasaId: activeMadrasaId,
-        studentIds: ids,
-        date: dateKey,
-        session: activeSession,
-        status: 'PRESENT',
-      });
+      if (target === 'TEACHERS') {
+        await attendanceRepository.markBulkTeacherAttendance({
+          madrasaId: activeMadrasaId,
+          teacherIds: ids,
+          date: dateKey,
+          status: 'PRESENT',
+        });
+      } else {
+        await attendanceRepository.markBulkAttendance({
+          madrasaId: activeMadrasaId,
+          studentIds: ids,
+          date: dateKey,
+          session: activeSession,
+          status: 'PRESENT',
+        });
+      }
       setDailyMap((prev) => {
         const next = { ...prev };
         for (const id of ids) next[id] = 'PRESENT';
@@ -481,6 +540,24 @@ export default function AttendanceScreen() {
           )}
         </View>
 
+        {/* Target Switcher: Students | Teachers */}
+        <View style={[styles.modeBar, { marginBottom: spacing.xs }]}>
+          {(['STUDENTS', 'TEACHERS'] as const).map((tgt) => {
+            const active = target === tgt;
+            return (
+              <TouchableOpacity
+                key={tgt}
+                style={[styles.modeBtn, active && styles.modeBtnActive]}
+                onPress={() => setTarget(tgt)}
+              >
+                <Text style={[styles.modeBtnText, active && styles.modeBtnTextActive, urduTextStyle]}>
+                  {tgt === 'STUDENTS' ? t('students.title') : t('teachers.title')}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         {/* Segmented Mode Switcher: Daily | Monthly | Yearly */}
         <View style={styles.modeBar}>
           {(['DAILY', 'MONTHLY', 'YEARLY'] as const).map((m) => {
@@ -544,6 +621,7 @@ export default function AttendanceScreen() {
 
       {/* Controls Strip: Session Pills + Program Dropdown */}
       <View style={styles.controlsWrap}>
+        {target === 'STUDENTS' && (
         <View style={styles.sessionRow}>
           {tab === 'DAILY'
             ? enabledSessions.map((sess) => {
@@ -598,8 +676,10 @@ export default function AttendanceScreen() {
                 );
               })}
         </View>
+        )}
 
         <View style={styles.filterActionRow}>
+          {target === 'STUDENTS' ? (
           <TouchableOpacity
             style={styles.programDropdownBtn}
             onPress={() => setIsProgramDropdownOpen((v) => !v)}
@@ -615,6 +695,9 @@ export default function AttendanceScreen() {
               color={colors.textSecondary}
             />
           </TouchableOpacity>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
 
           {tab === 'DAILY' && canEdit && (!isFriday || overrideFriday) && filteredStudents.length > 0 ? (
             <TouchableOpacity

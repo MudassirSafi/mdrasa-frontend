@@ -17,6 +17,7 @@ import enSettings from './locales/en/settings.json';
 import enValidation from './locales/en/validation.json';
 import enAttendance from './locales/en/attendance.json';
 import enQarza from './locales/en/qarza.json';
+import enFees from './locales/en/fees.json';
 
 import urCommon from './locales/ur/common.json';
 import urAuth from './locales/ur/auth.json';
@@ -30,6 +31,7 @@ import urSettings from './locales/ur/settings.json';
 import urValidation from './locales/ur/validation.json';
 import urAttendance from './locales/ur/attendance.json';
 import urQarza from './locales/ur/qarza.json';
+import urFees from './locales/ur/fees.json';
 
 const LANGUAGE_STORAGE_KEY = 'app_language';
 
@@ -48,6 +50,7 @@ const enBundle = {
   validation: enValidation,
   attendance: enAttendance,
   qarza: enQarza,
+  fees: enFees,
 };
 
 const urBundle = {
@@ -65,6 +68,7 @@ const urBundle = {
   validation: urValidation,
   attendance: urAttendance,
   qarza: urQarza,
+  fees: urFees,
 };
 
 export const resources = {

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as Crypto from 'expo-crypto';
-import { colors, spacing, typography, radius } from '../../src/theme';
+import { colors, spacing, typography, radius, shadows } from '../../src/theme';
 import { Card, Badge, Button, Input, EmptyState, FormModal, SelectDropdown } from '../../src/components';
 import { madrasaRepository, transactionRepository, teacherRepository } from '../../src/repositories';
 import { useAuth } from '../../src/features/auth/auth.context';
@@ -484,11 +484,11 @@ export default function FinanceScreen() {
         </Card>
       </View>
 
-      {/* Quick Action Buttons */}
+      {/* Quick Action 4-Tile Visual Grid (Income, Expense, Fees, Salary) */}
       {canEdit && (
-        <View style={styles.actionButtons}>
+        <View style={styles.quickGrid4}>
           <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.success }]}
+            style={[styles.quickCard, shadows.sm]}
             onPress={() => {
               setIncomeForm({
                 amount: 0,
@@ -503,14 +503,16 @@ export default function FinanceScreen() {
             }}
             activeOpacity={0.8}
           >
-            <Ionicons name="add-circle" size={18} color={colors.textInverse} />
-            <Text style={styles.actionBtnText} numberOfLines={1}>
-              {t('finance.addIncome')}
+            <View style={[styles.quickIconCircle, { backgroundColor: '#DCFCE7' }]}>
+              <Ionicons name="arrow-down" size={18} color="#15803D" />
+            </View>
+            <Text style={[styles.quickCardLabel, urduTextStyle]} numberOfLines={1}>
+              {t('finance.income')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.error }]}
+            style={[styles.quickCard, shadows.sm]}
             onPress={() => {
               setExpenseForm({
                 amount: 0,
@@ -525,14 +527,29 @@ export default function FinanceScreen() {
             }}
             activeOpacity={0.8}
           >
-            <Ionicons name="remove-circle" size={18} color={colors.textInverse} />
-            <Text style={styles.actionBtnText} numberOfLines={1}>
-              {t('finance.addExpense')}
+            <View style={[styles.quickIconCircle, { backgroundColor: '#FEE2E2' }]}>
+              <Ionicons name="arrow-up" size={18} color="#B91C1C" />
+            </View>
+            <Text style={[styles.quickCardLabel, urduTextStyle]} numberOfLines={1}>
+              {t('finance.expense')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.secondary }]}
+            style={[styles.quickCard, shadows.sm]}
+            onPress={() => router.push('/fees')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.quickIconCircle, { backgroundColor: colors.primaryLight }]}>
+              <Ionicons name="receipt-outline" size={18} color={colors.primaryDark} />
+            </View>
+            <Text style={[styles.quickCardLabel, urduTextStyle]} numberOfLines={1}>
+              {t('fees.title')}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.quickCard, shadows.sm]}
             onPress={() => {
               const firstTeacher = activeTeachers[0];
               setSalaryForm({
@@ -548,8 +565,10 @@ export default function FinanceScreen() {
             }}
             activeOpacity={0.8}
           >
-            <Ionicons name="school" size={18} color={colors.textInverse} />
-            <Text style={styles.actionBtnText} numberOfLines={1}>
+            <View style={[styles.quickIconCircle, { backgroundColor: colors.secondaryLight }]}>
+              <Ionicons name="school-outline" size={18} color={colors.secondary} />
+            </View>
+            <Text style={[styles.quickCardLabel, urduTextStyle]} numberOfLines={1}>
               {t('finance.paySalary')}
             </Text>
           </TouchableOpacity>
@@ -1189,6 +1208,36 @@ const styles = StyleSheet.create({
     color: colors.textInverse,
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
+  },
+  quickGrid4: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    gap: spacing.xs + 2,
+    marginVertical: spacing.sm,
+  },
+  quickCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 6,
+  },
+  quickIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickCardLabel: {
+    fontSize: 11,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    textAlign: 'center',
   },
   topPillBtn: {
     flexDirection: 'row',

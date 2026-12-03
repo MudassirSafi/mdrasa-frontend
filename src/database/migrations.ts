@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_DB_VERSION = 5;
+export const CURRENT_DB_VERSION = 6;
 
 async function addColumnIfMissing(
   db: SQLiteDatabase,
@@ -427,6 +427,63 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
       await db.runAsync(
         'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
         5,
+        new Date().toISOString()
+      );
+    });
+  }
+
+  // Non-destructive Migration v6: Monthly Student Fees (anti-duplicate + edit audit) & Teacher Attendance
+  if (currentVersion < 6) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS student_fees (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          studentId TEXT NOT NULL,
+          year INTEGER NOT NULL,
+          month INTEGER NOT NULL CHECK(month >= 1 AND month <= 12),
+          amount REAL NOT NULL CHECK(amount > 0),
+          paidDate TEXT NOT NULL,
+          paymentMethod TEXT DEFAULT 'CASH',
+          incomeId TEXT,
+          isEdited INTEGER NOT NULL DEFAULT 0,
+          originalAmount REAL,
+          editedAt TEXT,
+          editReason TEXT,
+          note TEXT,
+          version INTEGER NOT NULL DEFAULT 1,
+          deletedAt TEXT,
+          updatedBy TEXT,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_student_fees_unique_month
+          ON student_fees(madrasaId, studentId, year, month)
+          WHERE deletedAt IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_student_fees_madrasa_year
+          ON student_fees(madrasaId, year, month, deletedAt);
+
+        CREATE TABLE IF NOT EXISTS teacher_attendance (
+          id TEXT PRIMARY KEY NOT NULL,
+          madrasaId TEXT NOT NULL,
+          teacherId TEXT NOT NULL,
+          date TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('PRESENT', 'ABSENT', 'LEAVE')),
+          note TEXT,
+          syncStatus TEXT NOT NULL DEFAULT 'PENDING',
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_teacher_attendance_unique
+          ON teacher_attendance(madrasaId, teacherId, date);
+        CREATE INDEX IF NOT EXISTS idx_teacher_attendance_madrasa_date
+          ON teacher_attendance(madrasaId, date);
+      `);
+
+      await db.runAsync(
+        'INSERT OR IGNORE INTO schema_migrations (version, appliedAt) VALUES (?, ?);',
+        6,
         new Date().toISOString()
       );
     });

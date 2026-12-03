@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Madrasa Manager",
+    "name": "MedvoNizam",
     "slug": "madrasa-manager",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/splash-icon.png",
-      "backgroundColor": "#0F5132",
+      "backgroundColor": "#013E45",
       "resizeMode": "contain"
     },
     "ios": {
@@ -27,7 +27,7 @@
         "ACCESS_FINE_LOCATION"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#0F5132",
+        "backgroundColor": "#013E45",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

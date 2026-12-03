@@ -9,6 +9,10 @@ import { AuthProvider, useAuth } from '../src/features/auth/auth.context';
 import { SyncProvider } from '../src/sync/sync.context';
 import { AppConfigProvider } from '../src/services/appConfig.context';
 import { MaintenanceGate, LocationGate } from '../src/components/AppGates';
+import { WelcomeSplash } from '../src/components/WelcomeSplash';
+import { syncRepository } from '../src/repositories/sync.repository';
+
+const WELCOME_SEEN_KEY = 'medvonizam_welcome_seen_v1';
 
 function AuthNavigationGate() {
   const { isAuthenticated, isOfflineMode, isLoading, user, madrasaId } = useAuth();
@@ -51,12 +55,17 @@ function AuthNavigationGate() {
 
 export default function RootLayout() {
   const [appReady, setAppReady] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
 
   useEffect(() => {
     async function initApp() {
       try {
         await getDatabase();
         await initPersistedLanguage();
+        const seen = await syncRepository.getMetadata(WELCOME_SEEN_KEY);
+        if (seen !== '1') {
+          setShowWelcome(true);
+        }
       } catch (error) {
         console.error('Failed to initialize app:', error);
       } finally {
@@ -66,8 +75,21 @@ export default function RootLayout() {
     initApp();
   }, []);
 
+  const handleWelcomeComplete = () => {
+    setShowWelcome(false);
+    syncRepository.setMetadata(WELCOME_SEEN_KEY, '1').catch(() => {});
+  };
+
   if (!appReady) {
     return null;
+  }
+
+  if (showWelcome) {
+    return (
+      <SafeAreaProvider>
+        <WelcomeSplash onComplete={handleWelcomeComplete} />
+      </SafeAreaProvider>
+    );
   }
 
   return (

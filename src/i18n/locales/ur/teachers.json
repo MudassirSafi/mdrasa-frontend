@@ -32,6 +32,8 @@
   "activateConfirm": "کیا اس استاد کو فعال کرنا ہے؟",
   "saveError": "استاد کا ریکارڈ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
   "roles": {
+    "Imam": "امام",
+    "Mohtamem": "مہتمم",
     "Head Teacher": "صدر مدرس",
     "Quran Teacher": "مدرسِ قرآن",
     "Tajweed Teacher": "معلمِ تجوید",

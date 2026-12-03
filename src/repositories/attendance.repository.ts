@@ -312,6 +312,227 @@ export class AttendanceRepository {
       }
     );
   }
+
+  // =========================================================================
+  // TEACHER / STAFF ATTENDANCE (Daily, Bulk, Monthly, Yearly)
+  // =========================================================================
+
+  async markTeacherAttendance(params: {
+    madrasaId: string;
+    teacherId: string;
+    date: string;
+    status: AttendanceStatus;
+    note?: string;
+  }): Promise<void> {
+    const db = await getDatabase();
+    const now = new Date().toISOString();
+
+    await db.withTransactionAsync(async () => {
+      const existing = await db.getFirstAsync<{ id: string }>(
+        `SELECT id FROM teacher_attendance WHERE madrasaId = ? AND teacherId = ? AND date = ?;`,
+        params.madrasaId,
+        params.teacherId,
+        params.date
+      );
+
+      if (existing) {
+        await db.runAsync(
+          `UPDATE teacher_attendance SET status = ?, note = ?, syncStatus = 'PENDING', updatedAt = ? WHERE id = ?;`,
+          params.status,
+          params.note || null,
+          now,
+          existing.id
+        );
+        await enqueueSyncOperation(
+          'teacher_attendance',
+          existing.id,
+          'UPDATE',
+          {
+            id: existing.id,
+            madrasaId: params.madrasaId,
+            teacherId: params.teacherId,
+            date: params.date,
+            status: params.status,
+            note: params.note || undefined,
+            updatedAt: now,
+          },
+          db
+        );
+      } else {
+        const id = Crypto.randomUUID();
+        await db.runAsync(
+          `INSERT INTO teacher_attendance (id, madrasaId, teacherId, date, status, note, syncStatus, createdAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?);`,
+          id,
+          params.madrasaId,
+          params.teacherId,
+          params.date,
+          params.status,
+          params.note || null,
+          now,
+          now
+        );
+        await enqueueSyncOperation(
+          'teacher_attendance',
+          id,
+          'INSERT',
+          {
+            id,
+            madrasaId: params.madrasaId,
+            teacherId: params.teacherId,
+            date: params.date,
+            status: params.status,
+            note: params.note || undefined,
+            createdAt: now,
+            updatedAt: now,
+          },
+          db
+        );
+      }
+    });
+  }
+
+  async markBulkTeacherAttendance(params: {
+    madrasaId: string;
+    teacherIds: string[];
+    date: string;
+    status: AttendanceStatus;
+  }): Promise<void> {
+    if (params.teacherIds.length === 0) return;
+    const db = await getDatabase();
+    const now = new Date().toISOString();
+
+    await db.withTransactionAsync(async () => {
+      for (const teacherId of params.teacherIds) {
+        const existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM teacher_attendance WHERE madrasaId = ? AND teacherId = ? AND date = ?;`,
+          params.madrasaId,
+          teacherId,
+          params.date
+        );
+        if (existing) {
+          await db.runAsync(
+            `UPDATE teacher_attendance SET status = ?, syncStatus = 'PENDING', updatedAt = ? WHERE id = ?;`,
+            params.status,
+            now,
+            existing.id
+          );
+          await enqueueSyncOperation(
+            'teacher_attendance',
+            existing.id,
+            'UPDATE',
+            {
+              id: existing.id,
+              madrasaId: params.madrasaId,
+              teacherId,
+              date: params.date,
+              status: params.status,
+              updatedAt: now,
+            },
+            db
+          );
+        } else {
+          const id = Crypto.randomUUID();
+          await db.runAsync(
+            `INSERT INTO teacher_attendance (id, madrasaId, teacherId, date, status, note, syncStatus, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, NULL, 'PENDING', ?, ?);`,
+            id,
+            params.madrasaId,
+            teacherId,
+            params.date,
+            params.status,
+            now,
+            now
+          );
+          await enqueueSyncOperation(
+            'teacher_attendance',
+            id,
+            'INSERT',
+            {
+              id,
+              madrasaId: params.madrasaId,
+              teacherId,
+              date: params.date,
+              status: params.status,
+              createdAt: now,
+              updatedAt: now,
+            },
+            db
+          );
+        }
+      }
+    });
+  }
+
+  async getTeacherAttendanceForDate(
+    madrasaId: string,
+    date: string
+  ): Promise<Record<string, AttendanceStatus>> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{ teacherId: string; status: AttendanceStatus }>(
+      `SELECT teacherId, status FROM teacher_attendance WHERE madrasaId = ? AND date = ?;`,
+      madrasaId,
+      date
+    );
+    const map: Record<string, AttendanceStatus> = {};
+    for (const r of rows) map[r.teacherId] = r.status;
+    return map;
+  }
+
+  private async getTeacherSummaryByPrefix(
+    madrasaId: string,
+    datePrefix: string
+  ): Promise<Record<string, StudentAttendanceSummary>> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{ teacherId: string; status: AttendanceStatus; cnt: number }>(
+      `SELECT teacherId, status, COUNT(*) as cnt
+       FROM teacher_attendance
+       WHERE madrasaId = ? AND date LIKE ?
+       GROUP BY teacherId, status;`,
+      madrasaId,
+      `${datePrefix}%`
+    );
+    const map: Record<string, StudentAttendanceSummary> = {};
+    for (const r of rows) {
+      if (!map[r.teacherId]) {
+        map[r.teacherId] = {
+          studentId: r.teacherId,
+          present: 0,
+          absent: 0,
+          leave: 0,
+          totalMarked: 0,
+          percentage: 0,
+        };
+      }
+      if (r.status === 'PRESENT') map[r.teacherId].present = r.cnt;
+      if (r.status === 'ABSENT') map[r.teacherId].absent = r.cnt;
+      if (r.status === 'LEAVE') map[r.teacherId].leave = r.cnt;
+    }
+    for (const entry of Object.values(map)) {
+      entry.totalMarked = entry.present + entry.absent + entry.leave;
+      entry.percentage =
+        entry.totalMarked > 0 ? Math.round((entry.present / entry.totalMarked) * 100) : 0;
+    }
+    return map;
+  }
+
+  async getTeacherMonthlySummary(
+    madrasaId: string,
+    year: number,
+    month: number
+  ): Promise<Record<string, StudentAttendanceSummary>> {
+    return await this.getTeacherSummaryByPrefix(
+      madrasaId,
+      `${year}-${String(month).padStart(2, '0')}`
+    );
+  }
+
+  async getTeacherYearlySummary(
+    madrasaId: string,
+    year: number
+  ): Promise<Record<string, StudentAttendanceSummary>> {
+    return await this.getTeacherSummaryByPrefix(madrasaId, String(year));
+  }
 }
 
 export const attendanceRepository = new AttendanceRepository();

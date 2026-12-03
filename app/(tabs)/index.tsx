@@ -340,6 +340,12 @@ export default function DashboardScreen() {
           onPress={() => router.push('/attendance')}
         />
         <QuickActionTile
+          label={t('fees.title')}
+          icon="receipt"
+          color="#0369A1"
+          onPress={() => router.push('/fees')}
+        />
+        <QuickActionTile
           label={t('dashboard.teachers')}
           icon="school"
           color={colors.secondary}

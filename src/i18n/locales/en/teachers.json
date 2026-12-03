@@ -32,6 +32,8 @@
   "activateConfirm": "Activate this teacher?",
   "saveError": "Could not save teacher. Please try again.",
   "roles": {
+    "Imam": "Imam",
+    "Mohtamem": "Mohtamem",
     "Head Teacher": "Head Teacher",
     "Quran Teacher": "Quran Teacher",
     "Tajweed Teacher": "Tajweed Teacher",

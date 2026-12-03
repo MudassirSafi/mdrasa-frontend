@@ -29,6 +29,8 @@ import { PAYMENT_METHODS } from '../src/features/finance/transaction.schema';
 import type { ExpenseModel, TeacherModel } from '../src/database/schema';
 
 const ROLE_PRESETS = [
+  'Imam',
+  'Mohtamem',
   'Head Teacher',
   'Quran Teacher',
   'Tajweed Teacher',
